@@ -1583,6 +1583,224 @@ textarea.oa-in:focus {
   color: var(--mute);
 }
 
+/* "...one last thing" Firebase Auth step */
+.auth-step {
+  gap: 16px;
+  padding-top: 12px;
+  padding-bottom: 16px;
+}
+
+.gen-stage-compact {
+  width: 128px;
+  height: 128px;
+}
+
+.gen-doodle-compact {
+  width: 82px;
+  height: 66px;
+}
+
+.auth-heading {
+  text-align: center;
+  display: grid;
+  gap: 6px;
+}
+
+.auth-sub {
+  font-size: 15px;
+  color: var(--mute);
+}
+
+.auth-mode-group {
+  margin-bottom: 0;
+}
+
+.auth-mode-group button {
+  background: var(--card);
+}
+
+.auth-mode-group .on {
+  background: var(--ink);
+  color: #fff;
+}
+
+.auth-form {
+  display: grid;
+  gap: 14px;
+}
+
+.auth-pw-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.auth-pw-row .line-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.auth-eye-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--mute);
+  flex: none;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.auth-eye-btn:active {
+  background: var(--card);
+  transform: scale(0.92);
+}
+
+.auth-eye-btn .ms {
+  font-size: 20px;
+}
+
+.auth-error {
+  font-size: 13px;
+  font-weight: 600;
+  color: #c2410c;
+  text-align: left;
+  line-height: 1.4;
+}
+
+.auth-submit:disabled,
+.auth-google-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e0ee;
+}
+
+.auth-google-btn {
+  height: 60px;
+  background: #fff;
+  color: var(--ink);
+  gap: 12px;
+  transition: border-radius 0.35s var(--sp), transform 0.2s var(--sp);
+}
+
+.auth-google-btn:active {
+  border-radius: 18px;
+  transform: scale(0.98);
+}
+
+.auth-google-logo {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex: none;
+}
+
+/* Settings Firebase profile card */
+.settings-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-avatar-img,
+.settings-avatar-fallback {
+  width: 46px;
+  height: 46px;
+  border-radius: 18px;
+  flex: none;
+  object-fit: cover;
+}
+
+.settings-avatar-fallback {
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 18px;
+  color: #fff;
+  background-color: var(--pri);
+}
+
+.settings-profile-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-profile-meta b,
+.settings-profile-meta small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-signout-btn {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 13.5px;
+  white-space: nowrap;
+  flex: none;
+  transition: border-radius 0.35s var(--sp), transform 0.2s ease;
+}
+
+.settings-signout-btn:active {
+  border-radius: 12px;
+  transform: scale(0.95);
+}
+
+.settings-sync-note {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pri);
+}
+
+/* Initial Firebase auth check loader */
+.auth-gate-loader {
+  min-height: 100dvh;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+}
+
+.auth-gate-blob {
+  width: 84px;
+  height: 84px;
+  background-color: var(--pri);
+  animation: auth-gate-spin 1.4s cubic-bezier(0.3, 1.5, 0.5, 1) infinite;
+}
+
+@keyframes auth-gate-spin {
+  0% {
+    transform: rotate(0deg) scale(0.94);
+  }
+  50% {
+    transform: rotate(90deg) scale(1.06);
+  }
+  100% {
+    transform: rotate(180deg) scale(0.94);
+  }
+}
+
 /* Tablet responsive breakpoint */
 @media (min-width: 760px) {
   main.oa-main {

@@ -1,7 +1,48 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { useLocation } from 'react-router-dom';
+import {
+  DEFAULT_SETTINGS,
+  auth,
+  googleProvider,
+  loadUserNode,
+  saveUserOnboarding,
+  saveUserPaused,
+  saveUserProfileMeta,
+  saveUserSettingsPatch,
+  saveUserTasks,
+  type StoredOnboarding,
+  type StoredSettings,
+} from '../lib/firebase';
 import { DEFAULT_TASKS, type CvPayload, type OutreachItem } from '../types/outreach';
 import { buzz, createPdfUrl } from '../utils/geometry';
+
+const LS_KEY = 'oa_onboarding_v1';
+
+interface LocalOnboardingDraft {
+  goal: string;
+  selectedNiches: string[];
+  ownNiche: string;
+  about: string;
+  uploadedFileName?: string | null;
+  uploadedFileExt?: string | null;
+  readyForAuth?: boolean;
+}
 
 interface PendingUpload {
   uploaded: boolean;
@@ -9,7 +50,11 @@ interface PendingUpload {
 }
 
 interface OutreachContextValue {
+  user: User | null;
+  authLoading: boolean;
   onboarded: boolean;
+  readyForAuth: boolean;
+  setReadyForAuth: (v: boolean) => void;
   goal: string;
   setGoal: (v: string) => void;
   selectedNiches: string[];
@@ -22,7 +67,12 @@ interface OutreachContextValue {
   pendingUpload: PendingUpload;
   setPendingUpload: (p: PendingUpload) => void;
   cv: CvPayload | null;
-  completeGeneration: () => CvPayload;
+  // Auth methods
+  signInGoogle: () => Promise<User>;
+  signInEmail: (email: string, password: string) => Promise<User>;
+  signUpEmail: (email: string, password: string) => Promise<User>;
+  signOutUser: () => Promise<void>;
+  // App state
   paused: boolean;
   togglePause: () => void;
   checkedTasks: boolean[];
@@ -30,33 +80,117 @@ interface OutreachContextValue {
   fallbackItem: OutreachItem | null;
   setFallbackItem: (item: OutreachItem | null) => void;
   openItemSheet: (source: HTMLElement, item: OutreachItem) => void;
-  // Settings state persisted across page navigations
-  agentUrl: string;
-  setAgentUrl: (v: string) => void;
-  gmail: string;
-  setGmail: (v: string) => void;
-  sendEmail: boolean;
-  setSendEmail: React.Dispatch<React.SetStateAction<boolean>>;
-  sendDms: boolean;
-  setSendDms: React.Dispatch<React.SetStateAction<boolean>>;
-  applyJobs: boolean;
-  setApplyJobs: React.Dispatch<React.SetStateAction<boolean>>;
-  askBefore: boolean;
-  setAskBefore: React.Dispatch<React.SetStateAction<boolean>>;
-  enforceLimits: boolean;
-  setEnforceLimits: React.Dispatch<React.SetStateAction<boolean>>;
-  saveDrafts: boolean;
-  setSaveDrafts: React.Dispatch<React.SetStateAction<boolean>>;
-  dailyLimit: number;
-  setDailyLimit: (v: number) => void;
-  followupWait: number;
-  setFollowupWait: (v: number) => void;
-  // Independent per-page scroll memory
+  // Settings persisted to Firebase Realtime Database
+  settings: StoredSettings;
+  settingsSaving: boolean;
+  settingsError: string | null;
+  updateSetting: <K extends keyof StoredSettings>(
+    key: K,
+    value: StoredSettings[K],
+    options?: { debounce?: boolean }
+  ) => Promise<void>;
+  saveAgentUrl: (url: string) => Promise<void>;
+  saveAccount: (gmail: string, appPassword: string) => Promise<void>;
+  // Scroll / nav memory
   lastAppPath: string;
   setLastAppPath: (path: string) => void;
 }
 
 const OutreachContext = createContext<OutreachContextValue | null>(null);
+
+function readLocalDraft(): LocalOnboardingDraft {
+  try {
+    const raw = window.localStorage.getItem(LS_KEY);
+    if (!raw) {
+      return { goal: '', selectedNiches: [], ownNiche: '', about: '', readyForAuth: false };
+    }
+    const parsed = JSON.parse(raw) as Partial<LocalOnboardingDraft>;
+    return {
+      goal: typeof parsed.goal === 'string' ? parsed.goal : '',
+      selectedNiches: Array.isArray(parsed.selectedNiches) ? parsed.selectedNiches : [],
+      ownNiche: typeof parsed.ownNiche === 'string' ? parsed.ownNiche : '',
+      about: typeof parsed.about === 'string' ? parsed.about : '',
+      uploadedFileName: parsed.uploadedFileName ?? null,
+      uploadedFileExt: parsed.uploadedFileExt ?? null,
+      readyForAuth: Boolean(parsed.readyForAuth),
+    };
+  } catch {
+    return { goal: '', selectedNiches: [], ownNiche: '', about: '', readyForAuth: false };
+  }
+}
+
+function writeLocalDraft(draft: LocalOnboardingDraft): void {
+  try {
+    window.localStorage.setItem(LS_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function buildCvFromData(
+  data: {
+    goal: string;
+    selectedNiches: string[];
+    ownNiche: string;
+    about: string;
+    uploadedFileName?: string | null;
+    uploadedFileExt?: string | null;
+  },
+  file?: File
+): CvPayload {
+  const finalGoal = data.goal.trim();
+  const nicheList = [
+    ...data.selectedNiches,
+    ...(data.ownNiche.trim() ? [data.ownNiche.trim()] : []),
+  ];
+  const finalNiche = nicheList.join(' and ');
+  const finalAbout = data.about.trim();
+  const lines = [
+    'My CV (sample draft)',
+    `Niche: ${finalNiche}`,
+    `Goal for 2027: ${finalGoal}`,
+    `About: ${finalAbout}`,
+  ];
+  const mdUrl = URL.createObjectURL(
+    new Blob([`# ${lines.join('\n\n')}`], { type: 'text/markdown' })
+  );
+
+  if (file) {
+    const ext = (file.name.split('.').pop() || 'PDF').toUpperCase();
+    const base = file.name.replace(/\.[^.]+$/, '') || 'My CV';
+    return {
+      goal: finalGoal,
+      niche: finalNiche,
+      about: finalAbout,
+      uploaded: true,
+      primaryUrl: URL.createObjectURL(file),
+      primaryName: file.name,
+      primaryExt: ext,
+      primaryBaseName: base,
+      mdUrl,
+      mdName: `${base}.md`,
+      hideMd: ext === 'MD',
+    };
+  }
+
+  const baseName = data.uploadedFileName
+    ? data.uploadedFileName.replace(/\.[^.]+$/, '') || 'My CV'
+    : 'My CV';
+  const ext = data.uploadedFileExt || 'PDF';
+  return {
+    goal: finalGoal,
+    niche: finalNiche,
+    about: finalAbout,
+    uploaded: Boolean(data.uploadedFileName),
+    primaryUrl: createPdfUrl(lines),
+    primaryName: data.uploadedFileName || 'My CV.pdf',
+    primaryExt: ext,
+    primaryBaseName: baseName,
+    mdUrl,
+    mdName: `${baseName}.md`,
+    hideMd: ext === 'MD',
+  };
+}
 
 function escapeHtml(raw: string): string {
   return raw
@@ -74,8 +208,6 @@ export function useScrollMemory() {
 
   useEffect(() => {
     const key = location.pathname;
-
-    // Save previous route scroll offset on leave
     const saveScroll = () => {
       scrollMapRef.current.set(key, window.scrollY);
     };
@@ -97,12 +229,22 @@ export function useScrollMemory() {
 }
 
 export function OutreachProvider({ children }: { children: ReactNode }) {
+  const initialDraft = readLocalDraft();
+
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [onboarded, setOnboarded] = useState(false);
-  const [goal, setGoal] = useState('');
-  const [selectedNiches, setSelectedNiches] = useState<string[]>([]);
-  const [ownNiche, setOwnNiche] = useState('');
-  const [about, setAbout] = useState('');
-  const [pendingUpload, setPendingUpload] = useState<PendingUpload>({ uploaded: false });
+
+  const [goal, setGoal] = useState(initialDraft.goal);
+  const [selectedNiches, setSelectedNiches] = useState<string[]>(
+    initialDraft.selectedNiches
+  );
+  const [ownNiche, setOwnNiche] = useState(initialDraft.ownNiche);
+  const [about, setAbout] = useState(initialDraft.about);
+  const [readyForAuth, setReadyForAuth] = useState(Boolean(initialDraft.readyForAuth));
+  const [pendingUpload, setPendingUpload] = useState<PendingUpload>({
+    uploaded: Boolean(initialDraft.uploadedFileName),
+  });
   const [cv, setCv] = useState<CvPayload | null>(null);
 
   const [paused, setPaused] = useState(false);
@@ -111,85 +253,277 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   );
   const [fallbackItem, setFallbackItem] = useState<OutreachItem | null>(null);
 
-  const [agentUrl, setAgentUrl] = useState('');
-  const [gmail, setGmail] = useState('');
-  const [sendEmail, setSendEmail] = useState(true);
-  const [sendDms, setSendDms] = useState(true);
-  const [applyJobs, setApplyJobs] = useState(true);
-  const [askBefore, setAskBefore] = useState(true);
-  const [enforceLimits, setEnforceLimits] = useState(true);
-  const [saveDrafts, setSaveDrafts] = useState(true);
-  const [dailyLimit, setDailyLimit] = useState(40);
-  const [followupWait, setFollowupWait] = useState(3);
+  const [settings, setSettings] = useState<StoredSettings>(DEFAULT_SETTINGS);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [lastAppPath, setLastAppPath] = useState('/');
+
+  const debounceTimersRef = useRef<Record<string, number>>({});
+  const draftRef = useRef({
+    goal,
+    selectedNiches,
+    ownNiche,
+    about,
+    pendingUpload,
+    readyForAuth,
+  });
+
+  useEffect(() => {
+    draftRef.current = {
+      goal,
+      selectedNiches,
+      ownNiche,
+      about,
+      pendingUpload,
+      readyForAuth,
+    };
+  }, [goal, selectedNiches, ownNiche, about, pendingUpload, readyForAuth]);
+
+  // Persist onboarding progress to localStorage
+  useEffect(() => {
+    const file = pendingUpload.file;
+    writeLocalDraft({
+      goal,
+      selectedNiches,
+      ownNiche,
+      about,
+      uploadedFileName: file?.name ?? initialDraft.uploadedFileName ?? null,
+      uploadedFileExt: file
+        ? (file.name.split('.').pop() || 'PDF').toUpperCase()
+        : initialDraft.uploadedFileExt ?? null,
+      readyForAuth,
+    });
+  }, [goal, selectedNiches, ownNiche, about, pendingUpload, readyForAuth]);
 
   useEffect(() => {
     document.body.classList.toggle('paused', paused);
     return () => document.body.classList.remove('paused');
   }, [paused]);
 
+  const hydrateForUser = useCallback(async (firebaseUser: User) => {
+    const uid = firebaseUser.uid;
+    try {
+      await saveUserProfileMeta(uid, {
+        email: firebaseUser.email,
+        displayName: firebaseUser.displayName,
+        photoURL: firebaseUser.photoURL,
+      });
+
+      const snapshot = await loadUserNode(uid);
+      const localDraft = readLocalDraft();
+      const memDraft = draftRef.current;
+
+      // Prefer local onboarding draft if user just walked through onboarding before signing in
+      const hasLocalOnboarding = Boolean(
+        memDraft.goal.trim() || localDraft.goal.trim()
+      );
+      let activeOnboarding: StoredOnboarding;
+
+      if (snapshot?.onboarding && (!hasLocalOnboarding || !memDraft.readyForAuth)) {
+        activeOnboarding = snapshot.onboarding;
+        setGoal(activeOnboarding.goal || '');
+        setSelectedNiches(activeOnboarding.selectedNiches || []);
+        setOwnNiche(activeOnboarding.ownNiche || '');
+        setAbout(activeOnboarding.about || '');
+        setReadyForAuth(true);
+      } else {
+        const file = memDraft.pendingUpload.file;
+        activeOnboarding = {
+          goal: memDraft.goal || localDraft.goal,
+          selectedNiches: memDraft.selectedNiches.length
+            ? memDraft.selectedNiches
+            : localDraft.selectedNiches,
+          ownNiche: memDraft.ownNiche || localDraft.ownNiche,
+          about: memDraft.about || localDraft.about,
+          uploadedFileName: file?.name ?? localDraft.uploadedFileName ?? null,
+          uploadedFileExt: file
+            ? (file.name.split('.').pop() || 'PDF').toUpperCase()
+            : localDraft.uploadedFileExt ?? null,
+        };
+        if (activeOnboarding.goal || activeOnboarding.selectedNiches.length || activeOnboarding.ownNiche) {
+          await saveUserOnboarding(uid, activeOnboarding);
+        }
+      }
+
+      setCv(buildCvFromData(activeOnboarding, memDraft.pendingUpload.file));
+
+      if (snapshot?.settings) {
+        setSettings((prev) => ({
+          ...DEFAULT_SETTINGS,
+          ...prev,
+          ...snapshot.settings,
+          gmail: snapshot.settings?.gmail || firebaseUser.email || '',
+        }));
+      } else if (firebaseUser.email) {
+        setSettings((prev) => ({
+          ...prev,
+          gmail: prev.gmail || firebaseUser.email || '',
+        }));
+      }
+
+      if (Array.isArray(snapshot?.tasks) && snapshot.tasks.length === DEFAULT_TASKS.length) {
+        setCheckedTasks(snapshot.tasks);
+      }
+      if (typeof snapshot?.paused === 'boolean') {
+        setPaused(snapshot.paused);
+      }
+
+      setSettingsError(null);
+      setOnboarded(true);
+    } catch (err) {
+      // Still allow app entry with local onboarding data even if RTDB rules need console setup
+      const memDraft = draftRef.current;
+      const localDraft = readLocalDraft();
+      setCv(
+        buildCvFromData(
+          {
+            goal: memDraft.goal || localDraft.goal,
+            selectedNiches: memDraft.selectedNiches.length
+              ? memDraft.selectedNiches
+              : localDraft.selectedNiches,
+            ownNiche: memDraft.ownNiche || localDraft.ownNiche,
+            about: memDraft.about || localDraft.about,
+            uploadedFileName: localDraft.uploadedFileName ?? null,
+            uploadedFileExt: localDraft.uploadedFileExt ?? null,
+          },
+          memDraft.pendingUpload.file
+        )
+      );
+      setSettingsError(
+        err instanceof Error ? err.message : 'Unable to sync with Realtime Database.'
+      );
+      setOnboarded(true);
+    }
+  }, []);
+
+  // Firebase Auth state listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      setUser(firebaseUser);
+      if (firebaseUser) {
+        await hydrateForUser(firebaseUser);
+      } else {
+        setOnboarded(false);
+        setCv(null);
+        setSettings(DEFAULT_SETTINGS);
+      }
+      setAuthLoading(false);
+    });
+    return () => unsub();
+  }, [hydrateForUser]);
+
   const allPicks = () => {
     const trimmed = ownNiche.trim();
     return [...selectedNiches, ...(trimmed ? [trimmed] : [])];
   };
 
-  const completeGeneration = (): CvPayload => {
-    const finalGoal = goal.trim();
-    const finalNiche = allPicks().join(' and ');
-    const finalAbout = about.trim();
-    const lines = [
-      'My CV (sample draft)',
-      `Niche: ${finalNiche}`,
-      `Goal for 2027: ${finalGoal}`,
-      `About: ${finalAbout}`,
-    ];
-    const mdUrl = URL.createObjectURL(
-      new Blob([`# ${lines.join('\n\n')}`], { type: 'text/markdown' })
-    );
-
-    let payload: CvPayload;
-    if (pendingUpload.uploaded && pendingUpload.file) {
-      const f = pendingUpload.file;
-      const ext = (f.name.split('.').pop() || 'PDF').toUpperCase();
-      const base = f.name.replace(/\.[^.]+$/, '') || 'My CV';
-      payload = {
-        goal: finalGoal,
-        niche: finalNiche,
-        about: finalAbout,
-        uploaded: true,
-        primaryUrl: URL.createObjectURL(f),
-        primaryName: f.name,
-        primaryExt: ext,
-        primaryBaseName: base,
-        mdUrl,
-        mdName: `${base}.md`,
-        hideMd: ext === 'MD',
-      };
-    } else {
-      payload = {
-        goal: finalGoal,
-        niche: finalNiche,
-        about: finalAbout,
-        uploaded: false,
-        primaryUrl: createPdfUrl(lines),
-        primaryName: 'My CV.pdf',
-        primaryExt: 'PDF',
-        primaryBaseName: 'My CV',
-        mdUrl,
-        mdName: 'My CV.md',
-        hideMd: false,
-      };
-    }
-
-    setCv(payload);
-    setOnboarded(true);
-    return payload;
+  const signInGoogle = async (): Promise<User> => {
+    const cred = await signInWithPopup(auth, googleProvider);
+    setReadyForAuth(true);
+    return cred.user;
   };
+
+  const signInEmail = async (email: string, password: string): Promise<User> => {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    setReadyForAuth(true);
+    return cred.user;
+  };
+
+  const signUpEmail = async (email: string, password: string): Promise<User> => {
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    setReadyForAuth(true);
+    return cred.user;
+  };
+
+  const signOutUser = async (): Promise<void> => {
+    await signOut(auth);
+    setOnboarded(false);
+    setPaused(false);
+    setSettings(DEFAULT_SETTINGS);
+    setCheckedTasks(DEFAULT_TASKS.map(() => false));
+    setSettingsError(null);
+  };
+
+  const persistPatch = useCallback(
+    async (patch: Partial<StoredSettings>) => {
+      if (!user) return;
+      setSettingsSaving(true);
+      setSettingsError(null);
+      try {
+        await saveUserSettingsPatch(user.uid, patch);
+      } catch (err) {
+        setSettingsError(
+          err instanceof Error ? err.message : 'Failed to save to Realtime Database.'
+        );
+        throw err;
+      } finally {
+        setSettingsSaving(false);
+      }
+    },
+    [user]
+  );
+
+  const updateSetting = useCallback(
+    async <K extends keyof StoredSettings>(
+      key: K,
+      value: StoredSettings[K],
+      options?: { debounce?: boolean }
+    ) => {
+      setSettings((prev) => ({ ...prev, [key]: value }));
+      if (!user) return;
+
+      if (options?.debounce) {
+        const timers = debounceTimersRef.current;
+        if (timers[key]) window.clearTimeout(timers[key]);
+        timers[key] = window.setTimeout(() => {
+          persistPatch({ [key]: value }).catch(() => {
+            // Error captured in settingsError
+          });
+        }, 350);
+        return;
+      }
+
+      await persistPatch({ [key]: value });
+    },
+    [persistPatch, user]
+  );
+
+  const saveAgentUrl = useCallback(
+    async (url: string) => {
+      const cleaned = url.trim();
+      setSettings((prev) => ({ ...prev, agentUrl: cleaned }));
+      await persistPatch({ agentUrl: cleaned });
+    },
+    [persistPatch]
+  );
+
+  const saveAccount = useCallback(
+    async (gmail: string, appPassword: string) => {
+      const cleanedGmail = gmail.trim();
+      const trimmedPw = appPassword.trim().replace(/\s+/g, '');
+      const patch: Partial<StoredSettings> = {
+        gmail: cleanedGmail,
+      };
+      if (trimmedPw.length > 0) {
+        // Store presence + last 4 hint only, never raw plaintext password in RTDB
+        patch.hasAppPassword = true;
+        patch.appPasswordHint = trimmedPw.slice(-4);
+      }
+      setSettings((prev) => ({ ...prev, ...patch }));
+      await persistPatch(patch);
+    },
+    [persistPatch]
+  );
 
   const togglePause = () => {
     setPaused((prev) => {
       const next = !prev;
       buzz(next ? 'swooshDown' : 'toggleOn');
+      if (user) {
+        saveUserPaused(user.uid, next).catch(() => {
+          // Ignore transient write errors
+        });
+      }
       return next;
     });
   };
@@ -199,6 +533,11 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       const next = [...prev];
       next[index] = !next[index];
       buzz(next[index] ? 'toggleOn' : 'detent');
+      if (user) {
+        saveUserTasks(user.uid, next).catch(() => {
+          // Ignore transient write errors
+        });
+      }
       return next;
     });
   };
@@ -225,7 +564,11 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   return (
     <OutreachContext.Provider
       value={{
+        user,
+        authLoading,
         onboarded,
+        readyForAuth,
+        setReadyForAuth,
         goal,
         setGoal,
         selectedNiches,
@@ -238,7 +581,10 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         pendingUpload,
         setPendingUpload,
         cv,
-        completeGeneration,
+        signInGoogle,
+        signInEmail,
+        signUpEmail,
+        signOutUser,
         paused,
         togglePause,
         checkedTasks,
@@ -246,26 +592,12 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         fallbackItem,
         setFallbackItem,
         openItemSheet,
-        agentUrl,
-        setAgentUrl,
-        gmail,
-        setGmail,
-        sendEmail,
-        setSendEmail,
-        sendDms,
-        setSendDms,
-        applyJobs,
-        setApplyJobs,
-        askBefore,
-        setAskBefore,
-        enforceLimits,
-        setEnforceLimits,
-        saveDrafts,
-        setSaveDrafts,
-        dailyLimit,
-        setDailyLimit,
-        followupWait,
-        setFollowupWait,
+        settings,
+        settingsSaving,
+        settingsError,
+        updateSetting,
+        saveAgentUrl,
+        saveAccount,
         lastAppPath,
         setLastAppPath,
       }}

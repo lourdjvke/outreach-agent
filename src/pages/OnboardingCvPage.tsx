@@ -5,7 +5,7 @@ import { buzz, prefersReducedMotion } from '../utils/geometry';
 
 export function OnboardingCvPage() {
   const navigate = useNavigate();
-  const { about, setAbout, setPendingUpload } = useOutreach();
+  const { about, setAbout, setPendingUpload, setReadyForAuth } = useOutreach();
 
   const [showSay, setShowSay] = useState(() => about.trim().length > 0);
   const [hearText, setHearText] = useState('');
@@ -31,6 +31,7 @@ export function OnboardingCvPage() {
 
   const goGenerating = (uploaded: boolean, file?: File) => {
     setPendingUpload({ uploaded, file });
+    setReadyForAuth(true);
     buzz('swooshUp');
     setExiting(true);
     const delay = prefersReducedMotion() ? 0 : 380;

@@ -12,13 +12,47 @@ import { OnboardingNichePage } from './pages/OnboardingNichePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TodayPage } from './pages/TodayPage';
 import { WhatsAppPage } from './pages/WhatsAppPage';
+import { polyClip } from './utils/geometry';
 
-function RequireOnboarding({ children }: { children: React.ReactElement }) {
-  const { onboarded } = useOutreach();
-  if (!onboarded) {
-    return <Navigate to="/onboarding/goal" replace />;
+function AuthGateLoader() {
+  return (
+    <div className="auth-gate-loader" role="status" aria-label="Loading">
+      <div
+        className="auth-gate-blob tc tactile-bg-violet"
+        style={{ clipPath: polyClip(4, 0.16) }}
+      />
+    </div>
+  );
+}
+
+function RequireAuth({ children }: { children: React.ReactElement }) {
+  const { user, authLoading, onboarded, readyForAuth } = useOutreach();
+
+  if (authLoading) return <AuthGateLoader />;
+
+  if (!user || !onboarded) {
+    return (
+      <Navigate
+        to={readyForAuth ? '/onboarding/generating' : '/onboarding/goal'}
+        replace
+      />
+    );
   }
+
   return children;
+}
+
+function OnboardingEntryRedirect() {
+  const { user, authLoading, onboarded, readyForAuth } = useOutreach();
+
+  if (authLoading) return <AuthGateLoader />;
+  if (user && onboarded) return <Navigate to="/" replace />;
+  return (
+    <Navigate
+      to={readyForAuth ? '/onboarding/generating' : '/onboarding/goal'}
+      replace
+    />
+  );
 }
 
 export default function App() {
@@ -27,7 +61,7 @@ export default function App() {
       <OutreachProvider>
         <Routes>
           <Route path="/onboarding" element={<OnboardingLayout />}>
-            <Route index element={<Navigate to="goal" replace />} />
+            <Route index element={<OnboardingEntryRedirect />} />
             <Route path="goal" element={<OnboardingGoalPage />} />
             <Route path="niche" element={<OnboardingNichePage />} />
             <Route path="cv" element={<OnboardingCvPage />} />
@@ -37,9 +71,9 @@ export default function App() {
           <Route
             path="/"
             element={
-              <RequireOnboarding>
+              <RequireAuth>
                 <MainLayout />
-              </RequireOnboarding>
+              </RequireAuth>
             }
           >
             <Route index element={<TodayPage />} />
@@ -50,7 +84,7 @@ export default function App() {
             <Route path="settings" element={<SettingsPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/onboarding/goal" replace />} />
+          <Route path="*" element={<OnboardingEntryRedirect />} />
         </Routes>
       </OutreachProvider>
     </HashRouter>

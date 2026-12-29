@@ -1,0 +1,6 @@
+{
+  "name": "Outreach Agent",
+  "description": "Mobile and tablet tactile outreach agent for job hunting, email campaigns, outbound DMs, and WhatsApp leads.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

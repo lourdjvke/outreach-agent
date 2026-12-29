@@ -13,6 +13,15 @@ const DID_KEY = '__mach_notify_did__';
 
 export type PushPermissionState = 'granted' | 'denied' | 'default' | 'unsupported';
 
+export interface PersistentStatusInput {
+  paused: boolean;
+  state: 'running' | 'idle';
+  message?: string;
+  operation?: string;
+  openAlertCount?: number;
+  unattendedWaCount?: number;
+}
+
 interface NotifyMessage {
   id?: string;
   title?: string;
@@ -44,11 +53,13 @@ interface MachBridgeWindow extends Window {
     background?: {
       ensureUnrestricted?: () => Promise<unknown>;
       updateNotification?: (opts: { title: string; body: string }) => Promise<unknown>;
+      onTick?: (fn: () => void) => void;
     };
     notify?: {
       configure?: (opts: Record<string, unknown>) => void;
       register?: (opts: { userId?: string; tags?: string[]; meta?: Record<string, unknown> }) => Promise<unknown>;
       registerInBackground?: (opts: { userId?: string; tags?: string[]; meta?: Record<string, unknown> }) => Promise<unknown>;
+      getSubscriber?: () => Promise<Record<string, unknown> | null>;
       onMessage?: (fn: (msg: NotifyMessage) => void) => void;
     };
     haptics?: {
@@ -62,6 +73,11 @@ let pollTimer: number | null = null;
 let currentUserId = '';
 let cachedDeviceId = '';
 let messageHooked = false;
+let bgTickHooked = false;
+let lastForegroundCopy = {
+  title: 'Outreach Agent · Idle',
+  body: 'Syncing live status from your workspace',
+};
 
 export function isMachApkRuntime(): boolean {
   if (typeof window === 'undefined') return false;
@@ -116,6 +132,21 @@ export async function getPushPermissionStatus(): Promise<PushPermissionState> {
   }
   if (typeof Notification === 'undefined') return 'unsupported';
   return Notification.permission as PushPermissionState;
+}
+
+export async function getMachNotifySubscribed(): Promise<boolean> {
+  if (!isMachApkRuntime()) return false;
+  const w = window as MachBridgeWindow;
+  try {
+    const sub = await w.Mach?.notify?.getSubscriber?.();
+    if (sub && (sub.deviceId || sub.id || sub.subscribed === true || sub.userId)) {
+      return true;
+    }
+  } catch {
+    // Fall back to permission status check when subscriber object isn't returned
+  }
+  const perm = await getPushPermissionStatus();
+  return perm === 'granted' && Boolean(currentUserId || window.localStorage.getItem(DID_KEY));
 }
 
 function getDeviceId(): string {
@@ -202,10 +233,10 @@ async function deliverLocal(msg: NotifyMessage): Promise<void> {
   }
 }
 
-async function registerWebSubscriber(userId: string): Promise<void> {
+async function registerWebSubscriber(userId: string): Promise<boolean> {
   const did = getDeviceId();
   try {
-    await fetch(
+    const res = await fetch(
       `${NOTIFY_ORIGIN}/subscribe/${encodeURIComponent(ACCOUNT_ID)}/${encodeURIComponent(
         PROJECT_SLUG
       )}`,
@@ -223,8 +254,9 @@ async function registerWebSubscriber(userId: string): Promise<void> {
         }),
       }
     );
+    return res.ok;
   } catch {
-    // Subscription failure should never break app flow
+    return false;
   }
 }
 
@@ -250,10 +282,59 @@ async function pollNotifications(): Promise<void> {
   }
 }
 
-function configureApkNotifyBridge(userId: string): void {
-  if (!isMachApkRuntime()) return;
+export function formatPersistentNotificationCopy(input: PersistentStatusInput): {
+  title: string;
+  body: string;
+} {
+  const openCount = Number(input.openAlertCount) || 0;
+  const waCount = Number(input.unattendedWaCount) || 0;
+  const detailMsg = String(input.message || '').trim();
+  const opMsg = String(input.operation || '').trim();
+
+  if (input.paused) {
+    return {
+      title: 'Outreach Agent · Paused',
+      body:
+        waCount > 0
+          ? `Paused · ${waCount} WhatsApp lead${waCount === 1 ? '' : 's'} waiting`
+          : 'Paused · Nothing is being sent',
+    };
+  }
+
+  if (input.state === 'running') {
+    const extra =
+      waCount > 0
+        ? ` · ${waCount} WA waiting`
+        : openCount > 0
+        ? ` · ${openCount} alert${openCount === 1 ? '' : 's'}`
+        : '';
+    return {
+      title: 'Outreach Agent · Working',
+      body: `${detailMsg || opMsg || 'Working through your outreach queue'}${extra}`.slice(0, 120),
+    };
+  }
+
+  const idleSummary =
+    waCount > 0
+      ? `${waCount} WhatsApp lead${waCount === 1 ? '' : 's'} waiting`
+      : openCount > 0
+      ? `${openCount} update${openCount === 1 ? '' : 's'} need attention`
+      : detailMsg || 'Waiting for the next agent run';
+
+  return {
+    title: 'Outreach Agent · Idle',
+    body: idleSummary.slice(0, 120),
+  };
+}
+
+function configureApkNotifyBridge(
+  userId: string,
+  copy: { title: string; body: string } = lastForegroundCopy
+): void {
+  if (!isMachApkRuntime() || !userId) return;
   const w = window as MachBridgeWindow;
   const did = getDeviceId();
+  lastForegroundCopy = copy;
   try {
     w.Mach?.notify?.configure?.({
       enabled: true,
@@ -263,8 +344,8 @@ function configureApkNotifyBridge(userId: string): void {
       userId,
       deviceId: did,
       pollIntervalMs: 12000,
-      foregroundTitle: 'Outreach Agent active',
-      foregroundBody: 'Monitoring replies, WhatsApp leads & alerts',
+      foregroundTitle: copy.title,
+      foregroundBody: copy.body,
       iconUrl: APP_ICON_URL,
     });
     if (!messageHooked && w.Mach?.notify?.onMessage) {
@@ -278,13 +359,26 @@ function configureApkNotifyBridge(userId: string): void {
   }
 }
 
+export function registerBackgroundTickWatcher(onTick: () => void): void {
+  if (!isMachApkRuntime() || bgTickHooked) return;
+  const w = window as MachBridgeWindow;
+  try {
+    if (w.Mach?.background?.onTick) {
+      bgTickHooked = true;
+      w.Mach.background.onTick(onTick);
+    }
+  } catch {
+    // Ignore if unavailable
+  }
+}
+
 export async function requestPushPermissions(userId?: string): Promise<PushPermissionState> {
   const uid = userId || currentUserId;
   if (typeof window === 'undefined') return 'unsupported';
 
   if (isMachApkRuntime()) {
     const w = window as MachBridgeWindow;
-    if (uid) configureApkNotifyBridge(uid);
+    if (uid) configureApkNotifyBridge(uid, lastForegroundCopy);
     try {
       const res = await w.Mach?.notifications?.requestPermission?.();
       const status = res !== undefined ? normalizePermResult(res) : await getPushPermissionStatus();
@@ -295,6 +389,7 @@ export async function requestPushPermissions(userId?: string): Promise<PushPermi
           tags: ['outreach-agent', 'mobile-apk'],
         }).catch(() => {});
         await registerWebSubscriber(uid);
+        await w.Mach?.background?.updateNotification?.(lastForegroundCopy).catch(() => {});
       }
       return status;
     } catch {
@@ -327,18 +422,16 @@ export async function openSystemNotificationSettings(): Promise<void> {
   }
 }
 
-export async function syncMachBackgroundStatus(paused: boolean, openAlertCount: number): Promise<void> {
+export async function syncMachBackgroundStatus(input: PersistentStatusInput): Promise<void> {
+  const copy = formatPersistentNotificationCopy(input);
+  lastForegroundCopy = copy;
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
+  if (currentUserId) {
+    configureApkNotifyBridge(currentUserId, copy);
+  }
   try {
-    await w.Mach?.background?.updateNotification?.({
-      title: paused ? 'Outreach Agent paused' : 'Outreach Agent active',
-      body: paused
-        ? 'Sending paused — tap to resume anytime'
-        : openAlertCount > 0
-        ? `${openAlertCount} update${openAlertCount === 1 ? '' : 's'} need your attention`
-        : 'Monitoring replies, WhatsApp leads & alerts',
-    });
+    await w.Mach?.background?.updateNotification?.(copy);
   } catch {
     // Ignore if :mach_bg is not running yet
   }
@@ -347,14 +440,16 @@ export async function syncMachBackgroundStatus(paused: boolean, openAlertCount: 
 export async function subscribeMachNotify(
   userId: string,
   options?: { autoPrompt?: boolean }
-): Promise<PushPermissionState> {
-  if (!userId || typeof window === 'undefined') return 'unsupported';
+): Promise<{ permission: PushPermissionState; subscribed: boolean }> {
+  if (!userId || typeof window === 'undefined') {
+    return { permission: 'unsupported', subscribed: false };
+  }
   currentUserId = userId;
   initMachDisplay();
 
   if (isMachApkRuntime()) {
     const w = window as MachBridgeWindow;
-    configureApkNotifyBridge(userId);
+    configureApkNotifyBridge(userId, lastForegroundCopy);
     try {
       await w.Mach?.notifications?.requestPermission?.();
       await w.Mach?.background?.ensureUnrestricted?.().catch(() => {});
@@ -362,19 +457,23 @@ export async function subscribeMachNotify(
         userId,
         tags: ['outreach-agent', 'mobile-apk'],
       }).catch(() => {});
+      await w.Mach?.background?.updateNotification?.(lastForegroundCopy).catch(() => {});
     } catch {
       // Ignore transient permission errors
     }
-    await registerWebSubscriber(userId);
+    const webSub = await registerWebSubscriber(userId);
     if (pollTimer === null) {
       pollTimer = window.setInterval(() => {
         void pollNotifications();
       }, 20000);
     }
-    return getPushPermissionStatus();
+    const [permission, nativeSub] = await Promise.all([
+      getPushPermissionStatus(),
+      getMachNotifySubscribed(),
+    ]);
+    return { permission, subscribed: nativeSub || (webSub && permission === 'granted') };
   }
 
-  // Web runtime: request browser permission cleanly when still default & allowed
   let perm: PushPermissionState =
     typeof Notification !== 'undefined' ? (Notification.permission as PushPermissionState) : 'unsupported';
 
@@ -386,14 +485,14 @@ export async function subscribeMachNotify(
     }
   }
 
-  await registerWebSubscriber(userId);
+  const webSub = await registerWebSubscriber(userId);
 
   if (pollTimer === null) {
     pollTimer = window.setInterval(() => {
       void pollNotifications();
     }, 20000);
   }
-  return perm;
+  return { permission: perm, subscribed: webSub && perm === 'granted' };
 }
 
 export function stopMachNotify(): void {

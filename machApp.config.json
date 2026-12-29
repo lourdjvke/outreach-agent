@@ -48,7 +48,7 @@
     "projectSlug": "outreach-agent",
     "browserKey": "2a15e1fd37c7ce00f87bd51b4548f3c2450f4c948ff373450574a20fb41ea306",
     "pollIntervalMs": 12000,
-    "foregroundTitle": "Outreach Agent active",
-    "foregroundBody": "Monitoring replies, WhatsApp leads & alerts"
+    "foregroundTitle": "Outreach Agent · Idle",
+    "foregroundBody": "Syncing live status from your workspace"
   }
 }

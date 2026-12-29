@@ -5,6 +5,9 @@ export const DEFAULT_WORKER_URL = 'https://outreach-agent-api.levity-build.worke
 export interface AgentStatusData {
   state: 'running' | 'idle';
   paused: boolean;
+  label?: string;
+  openAlerts?: number;
+  unattendedWhatsapp?: number;
   message: string;
   subMessage: string;
   endpoint: string;
@@ -235,6 +238,21 @@ export async function fetchDashboard(
     throw new Error(`Worker dashboard request failed (${res.status})`);
   }
   return (await res.json()) as DashboardPayload;
+}
+
+export async function fetchStatusApi(
+  uid: string,
+  customAgentUrl?: string
+): Promise<{ ok: boolean; status: AgentStatusData }> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/status`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`Worker status request failed (${res.status})`);
+  }
+  return (await res.json()) as { ok: boolean; status: AgentStatusData };
 }
 
 export async function saveInstructionsApi(

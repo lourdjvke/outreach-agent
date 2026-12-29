@@ -34,8 +34,16 @@ export function SettingsPage() {
     saveSearchConfig,
     logs,
     pushPermission,
+    pushSubscribed,
     enablePushNotifications,
   } = useOutreach();
+
+  const inMachApk = isMachApkRuntime();
+  const pushLiveInApk =
+    inMachApk &&
+    settings.sendNotifications &&
+    pushPermission === 'granted' &&
+    pushSubscribed;
 
   const [agentDraft, setAgentDraft] = useState(settings.agentUrl);
   const [gmailDraft, setGmailDraft] = useState(settings.gmail);
@@ -234,7 +242,42 @@ export function SettingsPage() {
     'U';
 
   return (
-    <section className="oa-view is-two-col" aria-label="Settings">
+    <section className="oa-view is-two-col settings-view" aria-label="Settings">
+      {inMachApk && (
+        <div className="settings-apk-topbar">
+          <button
+            type="button"
+            className={`settings-apk-bell ${pushLiveInApk ? 'is-live' : ''}`}
+            aria-label={
+              pushLiveInApk
+                ? 'Push notifications subscribed and active'
+                : 'Enable Android push notifications'
+            }
+            onClick={() => {
+              buzz('detent');
+              if (pushPermission === 'denied') {
+                void openSystemNotificationSettings();
+              } else if (!pushLiveInApk) {
+                void enablePushNotifications().then((p) => {
+                  buzz(p === 'granted' ? 'toggleOn' : 'detent');
+                });
+              } else {
+                void handleTestNotify();
+              }
+            }}
+          >
+            <span className="settings-apk-bell-icon" aria-hidden="true">
+              <span className="ms">
+                {pushLiveInApk ? 'notifications_active' : 'notifications_off'}
+              </span>
+            </span>
+            <span className="settings-apk-bell-label">
+              {pushLiveInApk ? 'Push subscribed' : 'Enable push'}
+            </span>
+          </button>
+        </div>
+      )}
+
       <div className="oa-col">
         <div className="oa-card">
           <div className="settings-profile-row">

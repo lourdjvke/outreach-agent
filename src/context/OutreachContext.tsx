@@ -36,6 +36,7 @@ import {
   createEmptyStats,
   fetchAccountApi,
   fetchDashboard,
+  fetchStatusApi,
   flushQueuedEmailsApi,
   resolveAlertApi,
   saveAccountApi,
@@ -57,8 +58,10 @@ import {
   type SearchConfig,
 } from '../lib/workerApi';
 import {
+  getMachNotifySubscribed,
   getPushPermissionStatus,
   initMachDisplay,
+  registerBackgroundTickWatcher,
   requestPushPermissions,
   stopMachNotify,
   subscribeMachNotify,
@@ -160,6 +163,7 @@ interface OutreachContextValue {
   resolveAlert: (alertId: string, resolved: boolean) => Promise<void>;
   flushQueuedEmails: () => Promise<{ attempted: number; sentCount: number; failedCount: number; lastError?: string }>;
   pushPermission: PushPermissionState;
+  pushSubscribed: boolean;
   enablePushNotifications: () => Promise<PushPermissionState>;
   // Scroll / nav memory
   lastAppPath: string;
@@ -385,10 +389,12 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [pushPermission, setPushPermission] = useState<PushPermissionState>('default');
+  const [pushSubscribed, setPushSubscribed] = useState(false);
 
   useEffect(() => {
     initMachDisplay();
     void getPushPermissionStatus().then(setPushPermission);
+    void getMachNotifySubscribed().then(setPushSubscribed);
   }, []);
 
   const settingsRef = useRef<StoredSettings>(DEFAULT_SETTINGS);
@@ -448,8 +454,16 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const openCount = alerts.filter((a) => !a.resolved).length;
-    void syncMachBackgroundStatus(paused, openCount);
-  }, [paused, alerts]);
+    const unattendedWaCount = whatsappLeads.filter((w) => !w.attended).length;
+    void syncMachBackgroundStatus({
+      paused,
+      state: agentStatus.state,
+      message: agentStatus.message,
+      operation: agentStatus.operation,
+      openAlertCount: openCount,
+      unattendedWaCount,
+    });
+  }, [paused, agentStatus.state, agentStatus.message, agentStatus.operation, alerts, whatsappLeads]);
 
   const hydrateForUser = useCallback(async (firebaseUser: User) => {
     const uid = firebaseUser.uid;
@@ -634,9 +648,13 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       if (firebaseUser) {
         await hydrateForUser(firebaseUser);
         void refreshDashboardForUid(firebaseUser.uid);
-        void subscribeMachNotify(firebaseUser.uid).then(setPushPermission);
+        void subscribeMachNotify(firebaseUser.uid).then(({ permission, subscribed }) => {
+          setPushPermission(permission);
+          setPushSubscribed(subscribed);
+        });
       } else {
         stopMachNotify();
+        setPushSubscribed(false);
         void getPushPermissionStatus().then(setPushPermission);
         setOnboarded(false);
         setCv(null);
@@ -683,6 +701,33 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       unsub();
     };
   }, [user, refreshDashboardForUid]);
+
+  // Periodic + native :mach_bg tick status sync so Idle/Working transitions stay accurate
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+    const pullLatestStatus = () => {
+      void fetchStatusApi(uid, settingsRef.current.agentUrl)
+        .then((res) => {
+          if (res?.ok && res.status) {
+            setAgentStatus(res.status);
+          }
+        })
+        .catch(() => {});
+    };
+
+    const intervalId = window.setInterval(pullLatestStatus, 30000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') pullLatestStatus();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    registerBackgroundTickWatcher(pullLatestStatus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [user]);
 
   const allPicks = () => {
     const trimmed = ownNiche.trim();
@@ -942,6 +987,10 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const enablePushNotifications = useCallback(async () => {
     const perm = await requestPushPermissions(user?.uid);
     setPushPermission(perm);
+    if (perm === 'granted') {
+      const sub = user?.uid ? await subscribeMachNotify(user.uid, { autoPrompt: false }) : null;
+      setPushSubscribed(Boolean(sub?.subscribed || (await getMachNotifySubscribed())));
+    }
     return perm;
   }, [user?.uid]);
 
@@ -1008,6 +1057,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         resolveAlert,
         flushQueuedEmails,
         pushPermission,
+        pushSubscribed,
         enablePushNotifications,
         lastAppPath,
         setLastAppPath,

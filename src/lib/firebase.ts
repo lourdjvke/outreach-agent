@@ -50,6 +50,8 @@ export interface StoredSettings {
   gmail: string;
   hasAppPassword: boolean;
   appPasswordHint: string;
+  appPasswordLength?: number;
+  appPasswordUpdatedAt?: number;
   sendEmail: boolean;
   sendDms: boolean;
   applyJobs: boolean;
@@ -97,6 +99,14 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   followupWait: 3,
 };
 
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
 export async function loadUserNode(uid: string): Promise<StoredUserSnapshot | null> {
   const snap = await get(ref(rtdb, `users/${uid}`));
   return snap.exists() ? (snap.val() as StoredUserSnapshot) : null;
@@ -118,20 +128,26 @@ export async function saveUserOnboarding(
   uid: string,
   onboarding: StoredOnboarding
 ): Promise<void> {
-  await set(ref(rtdb, `users/${uid}/onboarding`), {
-    ...onboarding,
-    completedAt: onboarding.completedAt ?? Date.now(),
-  });
+  await set(
+    ref(rtdb, `users/${uid}/onboarding`),
+    stripUndefined({
+      ...onboarding,
+      completedAt: onboarding.completedAt ?? Date.now(),
+    })
+  );
 }
 
 export async function saveUserSettingsPatch(
   uid: string,
   patch: Partial<StoredSettings>
 ): Promise<void> {
-  await update(ref(rtdb, `users/${uid}/settings`), {
-    ...patch,
-    updatedAt: Date.now(),
-  });
+  await update(
+    ref(rtdb, `users/${uid}/settings`),
+    stripUndefined({
+      ...patch,
+      updatedAt: Date.now(),
+    })
+  );
 }
 
 export async function saveUserTasks(uid: string, tasks: boolean[]): Promise<void> {
@@ -146,10 +162,13 @@ export async function saveUserDreamHire(
   uid: string,
   patch: Partial<StoredDreamHire>
 ): Promise<void> {
-  await update(ref(rtdb, `users/${uid}/dreamHire`), {
-    ...patch,
-    updatedAt: Date.now(),
-  });
+  await update(
+    ref(rtdb, `users/${uid}/dreamHire`),
+    stripUndefined({
+      ...patch,
+      updatedAt: Date.now(),
+    })
+  );
 }
 
 export function formatAuthError(err: unknown): string {

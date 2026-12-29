@@ -57,7 +57,7 @@ export function EmailPage() {
       </div>
 
       {emails.length > 0 && (
-        <div className="oa-card">
+        <div className="email-recent-section">
           <h2>Recent emails</h2>
           <div className="oa-list">
             {emails.slice(0, 10).map((em) => {
@@ -72,7 +72,7 @@ export function EmailPage() {
                 <button
                   key={em.id}
                   type="button"
-                  className="oa-row"
+                  className="oa-row email-recent-row"
                   onClick={(e) =>
                     openItemSheet(e.currentTarget, {
                       id: em.id,
@@ -85,12 +85,11 @@ export function EmailPage() {
                   }
                 >
                   <span
-                    className="oa-dot ms"
-                    style={{ background: em.replied ? '#a9ecd4' : '#eceafd' }}
+                    className={`oa-dot ms email-recent-dot ${em.replied ? 'is-replied' : ''}`}
                   >
                     mail
                   </span>
-                  <span>
+                  <span className="oa-row-text">
                     <b>{em.subject}</b>
                     <small>
                       {em.recipientName || em.to} · {statusLabel}

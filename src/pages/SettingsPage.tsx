@@ -450,35 +450,53 @@ export function SettingsPage() {
         <div className="oa-card">
           <h2 className="tactile-color-blue">Google account</h2>
           <label className="field">
-            Gmail address
+            <span className="field-label-row">
+              <span>Gmail address</span>
+              {Boolean(settings.gmail) && (
+                <span className="field-saved-cue">Saved</span>
+              )}
+            </span>
             <input
               type="email"
-              autoComplete="off"
+              autoComplete="email"
+              className={gmailDraft.trim() ? 'is-configured' : ''}
               value={gmailDraft}
               onChange={(e) => setGmailDraft(e.target.value)}
-              placeholder="you@gmail.com"
+              placeholder={settings.gmail || user?.email || 'you@gmail.com'}
             />
           </label>
           <label className="field">
-            Google app password
+            <span className="field-label-row">
+              <span>Google app password</span>
+              {settings.hasAppPassword && (
+                <span className="field-saved-cue is-green">
+                  Saved · •••• {settings.appPasswordHint || '••••'}
+                </span>
+              )}
+            </span>
             <input
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
+              className={settings.hasAppPassword && !password ? 'is-saved-secret' : ''}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={
                 settings.hasAppPassword
-                  ? `Saved ending in ${settings.appPasswordHint || '••••'}`
+                  ? `Saved · •••• •••• •••• ${settings.appPasswordHint || '••••'}`
                   : '16-character app password'
               }
             />
           </label>
           <div className="note">
-            <span className="ms">lock</span>
+            <span className="ms">{settings.hasAppPassword ? 'verified_user' : 'lock'}</span>
             <span>
-              {settings.hasAppPassword
-                ? 'Hint saved only. Live SMTP sends require an email bridge configured on the Worker.'
-                : 'We never store your raw password in plaintext.'}
+              {settings.hasAppPassword ? (
+                <>
+                  <strong>App password active</strong> for Gmail SMTP sending — enter a new one only to replace it.
+                </>
+              ) : (
+                'Encrypted on save for direct Gmail SMTP sending.'
+              )}
             </span>
           </div>
           <label className="field" style={{ fontWeight: 400 }}>

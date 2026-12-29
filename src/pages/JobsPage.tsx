@@ -84,17 +84,26 @@ export function JobsPage() {
 
   // Contactable entries: emailed contacts + WhatsApp leads with numbers + opportunities with email/phone
   const contactItems: UnifiedContact[] = [
-    ...emails.map((em) => ({
-      key: `em-${em.id}`,
-      kind: 'email' as const,
-      title: em.recipientName || em.to,
-      meta: `Email · ${em.replied ? 'Replied' : em.opened ? 'Opened' : em.status || 'Queued'}`,
-      detail: `${em.subject}\n\n${em.replyPreview || em.bodyPreview || em.to}`,
-      href:
-        em.gmailUrl ||
-        `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(em.subject || em.to)}`,
-      actionLabel: 'Open Gmail app',
-    })),
+    ...emails.map((em) => {
+      const statusLabel = em.replied
+        ? 'Replied'
+        : em.opened
+        ? 'Opened'
+        : em.status
+        ? em.status[0].toUpperCase() + em.status.slice(1)
+        : 'Queued';
+      return {
+        key: `em-${em.id}`,
+        kind: 'email' as const,
+        title: em.subject || em.recipientName || em.to,
+        meta: `${em.recipientName || em.to} · Email · ${statusLabel}`,
+        detail: `${em.subject}\n\n${em.replyPreview || em.bodyPreview || em.to}`,
+        href:
+          em.gmailUrl ||
+          `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(em.subject || em.to)}`,
+        actionLabel: 'Open Gmail app',
+      };
+    }),
     ...whatsappLeads.map((lead) => {
       const clean = (lead.phone || '').replace(/[^\d]/g, '');
       return {
@@ -115,7 +124,7 @@ export function JobsPage() {
         key: `opp-${opp.id}`,
         kind: 'opportunity' as const,
         title: opp.title,
-        meta: [opp.company || opp.source || 'Contact', opp.contactEmail || opp.contactPhone || opp.status]
+        meta: [opp.company || opp.source || 'Discovered', opp.contactEmail || opp.contactPhone || opp.status]
           .filter(Boolean)
           .join(' · '),
         detail: opp.evaluationReason || opp.snippet || 'Logged by your outreach agent.',
@@ -134,7 +143,7 @@ export function JobsPage() {
     (showSocial && socialItems.length === 0);
 
   return (
-    <section className="oa-view is-two-col" aria-label="Contacts and social">
+    <section className="oa-view" aria-label="Contacts and social">
       <div className="oa-card">
         <h2 className="tactile-color-violet">Outreach feed</h2>
         <div className="oa-group">
@@ -243,7 +252,7 @@ export function JobsPage() {
                       <span className="oa-dot ms" style={{ background: bg }}>
                         {icon}
                       </span>
-                      <span>
+                      <span className="oa-row-text">
                         <b>{item.title}</b>
                         <small>{item.meta}</small>
                       </span>

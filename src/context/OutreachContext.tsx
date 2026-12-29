@@ -34,8 +34,10 @@ import {
 } from '../lib/firebase';
 import {
   createEmptyStats,
+  fetchAccountApi,
   fetchDashboard,
   resolveAlertApi,
+  saveAccountApi,
   saveDreamHireTagsApi,
   saveInstructionsApi,
   saveSearchConfigApi,
@@ -439,6 +441,27 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       const localDraft = readLocalDraft();
       const memDraft = draftRef.current;
 
+      if (snapshot?.settings) {
+        setSettings((prev) => ({
+          ...DEFAULT_SETTINGS,
+          ...prev,
+          ...snapshot.settings,
+          gmail: snapshot.settings?.gmail || firebaseUser.email || prev.gmail || '',
+        }));
+      } else if (firebaseUser.email) {
+        setSettings((prev) => ({
+          ...prev,
+          gmail: prev.gmail || firebaseUser.email || '',
+        }));
+      }
+
+      if (Array.isArray(snapshot?.tasks) && snapshot.tasks.length === DEFAULT_TASKS.length) {
+        setCheckedTasks(snapshot.tasks);
+      }
+      if (typeof snapshot?.paused === 'boolean') {
+        setPaused(snapshot.paused);
+      }
+
       // Prefer local onboarding draft if user just walked through onboarding before signing in
       const hasLocalOnboarding = Boolean(
         memDraft.goal.trim() || localDraft.goal.trim()
@@ -455,6 +478,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         setReadyForAuth(true);
       } else {
         const file = memDraft.pendingUpload.file;
+        const acceptedAt = memDraft.acceptedLegal || localDraft.acceptedLegal
+          ? Date.now()
+          : snapshot?.onboarding?.acceptedLegalAt ?? null;
         activeOnboarding = {
           goal: memDraft.goal || localDraft.goal,
           selectedNiches: memDraft.selectedNiches.length
@@ -463,14 +489,14 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
           ownNiche: memDraft.ownNiche || localDraft.ownNiche,
           dreamHire: memDraft.dreamHire || localDraft.dreamHire,
           about: memDraft.about || localDraft.about,
-          acceptedLegalAt: memDraft.acceptedLegal ? Date.now() : undefined,
+          ...(typeof acceptedAt === 'number' ? { acceptedLegalAt: acceptedAt } : {}),
           uploadedFileName: file?.name ?? localDraft.uploadedFileName ?? null,
           uploadedFileExt: file
             ? (file.name.split('.').pop() || 'PDF').toUpperCase()
             : localDraft.uploadedFileExt ?? null,
         };
         if (activeOnboarding.goal || activeOnboarding.selectedNiches.length || activeOnboarding.ownNiche) {
-          await saveUserOnboarding(uid, activeOnboarding);
+          await saveUserOnboarding(uid, activeOnboarding).catch(() => {});
         }
         if (activeOnboarding.dreamHire) {
           await saveUserDreamHire(uid, {
@@ -491,27 +517,6 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       }
 
       setCv(buildCvFromData(activeOnboarding, memDraft.pendingUpload.file));
-
-      if (snapshot?.settings) {
-        setSettings((prev) => ({
-          ...DEFAULT_SETTINGS,
-          ...prev,
-          ...snapshot.settings,
-          gmail: snapshot.settings?.gmail || firebaseUser.email || '',
-        }));
-      } else if (firebaseUser.email) {
-        setSettings((prev) => ({
-          ...prev,
-          gmail: prev.gmail || firebaseUser.email || '',
-        }));
-      }
-
-      if (Array.isArray(snapshot?.tasks) && snapshot.tasks.length === DEFAULT_TASKS.length) {
-        setCheckedTasks(snapshot.tasks);
-      }
-      if (typeof snapshot?.paused === 'boolean') {
-        setPaused(snapshot.paused);
-      }
 
       setSettingsError(null);
       setOnboarded(true);
@@ -549,6 +554,14 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         if (data?.ok) {
           setAgentStatus(data.status);
           setAgentStats(data.stats);
+          if (data.settings) {
+            setSettings((prev) => ({
+              ...DEFAULT_SETTINGS,
+              ...prev,
+              ...data.settings,
+              gmail: data.settings?.gmail || prev.gmail || '',
+            }));
+          }
           if (data.dreamHire) setDreamHireData(data.dreamHire);
           setOpportunities(Array.isArray(data.opportunities) ? data.opportunities : []);
           setEmails(Array.isArray(data.emails) ? data.emails : []);
@@ -560,6 +573,19 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
           if (data.instructions) setInstructions(data.instructions);
           if (data.searchConfig) setSearchConfig(data.searchConfig);
           setDashboardError(null);
+        }
+        const acct = await fetchAccountApi(uid, customAgentUrl ?? settingsRef.current.agentUrl).catch(
+          () => null
+        );
+        if (acct?.ok) {
+          setSettings((prev) => ({
+            ...prev,
+            gmail: acct.gmail || prev.gmail,
+            hasAppPassword: acct.hasAppPassword || prev.hasAppPassword,
+            appPasswordHint: acct.appPasswordHint || prev.appPasswordHint,
+            appPasswordLength: acct.appPasswordLength ?? prev.appPasswordLength,
+            appPasswordUpdatedAt: acct.appPasswordUpdatedAt ?? prev.appPasswordUpdatedAt,
+          }));
         }
       } catch (err) {
         setDashboardError(
@@ -720,20 +746,42 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
 
   const saveAccount = useCallback(
     async (gmail: string, appPassword: string) => {
-      const cleanedGmail = gmail.trim();
+      if (!user) return;
+      const cleanedGmail = gmail.trim().toLowerCase();
       const trimmedPw = appPassword.trim().replace(/\s+/g, '');
-      const patch: Partial<StoredSettings> = {
-        gmail: cleanedGmail,
-      };
-      if (trimmedPw.length > 0) {
-        // Store presence + last 4 hint only, never raw plaintext password in RTDB
-        patch.hasAppPassword = true;
-        patch.appPasswordHint = trimmedPw.slice(-4);
+
+      setSettingsSaving(true);
+      setSettingsError(null);
+      try {
+        const workerRes = await saveAccountApi(
+          user.uid,
+          { gmail: cleanedGmail, appPassword: trimmedPw },
+          settingsRef.current.agentUrl
+        );
+
+        const patch: Partial<StoredSettings> = {
+          gmail: workerRes.gmail || cleanedGmail,
+          ...(trimmedPw.length > 0 || workerRes.hasAppPassword
+            ? {
+                hasAppPassword: true,
+                appPasswordHint: workerRes.appPasswordHint || trimmedPw.slice(-4),
+                appPasswordLength: workerRes.appPasswordLength || trimmedPw.length,
+                appPasswordUpdatedAt: workerRes.appPasswordUpdatedAt || Date.now(),
+              }
+            : {}),
+        };
+        setSettings((prev) => ({ ...prev, ...patch }));
+        await saveUserSettingsPatch(user.uid, patch);
+      } catch (err) {
+        setSettingsError(
+          err instanceof Error ? err.message : 'Failed to save Google account.'
+        );
+        throw err;
+      } finally {
+        setSettingsSaving(false);
       }
-      setSettings((prev) => ({ ...prev, ...patch }));
-      await persistPatch(patch);
     },
-    [persistPatch]
+    [user]
   );
 
   const togglePause = () => {

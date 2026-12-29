@@ -1,4 +1,4 @@
-import { auth } from './firebase';
+import { auth, type StoredSettings } from './firebase';
 
 export const DEFAULT_WORKER_URL = 'https://outreach-agent-api.levity-build.workers.dev';
 
@@ -181,6 +181,7 @@ export interface DashboardPayload {
   paused: boolean;
   status: AgentStatusData;
   stats: AgentStats;
+  settings?: Partial<StoredSettings>;
   dreamHire?: DreamHireData;
   opportunities: LiveOpportunity[];
   emails: LiveEmailRecord[];
@@ -328,6 +329,92 @@ export async function saveDreamHireTagsApi(
     throw new Error(data.error || `Failed to save dream hire tags (${res.status})`);
   }
   return data.dreamHire;
+}
+
+export async function saveAccountApi(
+  uid: string,
+  payload: { gmail: string; appPassword?: string },
+  customAgentUrl?: string
+): Promise<{
+  ok: boolean;
+  gmail: string;
+  hasAppPassword: boolean;
+  appPasswordHint: string;
+  appPasswordLength?: number;
+  appPasswordUpdatedAt?: number;
+  notSupported?: boolean;
+}> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/account`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 404) {
+    return {
+      ok: false,
+      notSupported: true,
+      gmail: payload.gmail,
+      hasAppPassword: Boolean(payload.appPassword),
+      appPasswordHint: payload.appPassword ? payload.appPassword.slice(-4) : '',
+    };
+  }
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    gmail?: string;
+    hasAppPassword?: boolean;
+    appPasswordHint?: string;
+    appPasswordLength?: number;
+    appPasswordUpdatedAt?: number;
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(data.error || `Failed to save Google account (${res.status})`);
+  }
+  return {
+    ok: true,
+    gmail: data.gmail || payload.gmail,
+    hasAppPassword: Boolean(data.hasAppPassword),
+    appPasswordHint: data.appPasswordHint || '',
+    appPasswordLength: data.appPasswordLength,
+    appPasswordUpdatedAt: data.appPasswordUpdatedAt,
+  };
+}
+
+export async function fetchAccountApi(
+  uid: string,
+  customAgentUrl?: string
+): Promise<{
+  ok: boolean;
+  gmail: string;
+  hasAppPassword: boolean;
+  appPasswordHint: string;
+  appPasswordLength?: number;
+  appPasswordUpdatedAt?: number;
+} | null> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/account`, {
+    method: 'GET',
+    headers: await authHeaders(),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    gmail?: string;
+    hasAppPassword?: boolean;
+    appPasswordHint?: string;
+    appPasswordLength?: number;
+    appPasswordUpdatedAt?: number;
+  } | null;
+  if (!data?.ok) return null;
+  return {
+    ok: true,
+    gmail: data.gmail || '',
+    hasAppPassword: Boolean(data.hasAppPassword),
+    appPasswordHint: data.appPasswordHint || '',
+    appPasswordLength: data.appPasswordLength,
+    appPasswordUpdatedAt: data.appPasswordUpdatedAt,
+  };
 }
 
 export async function sendTestNotificationApi(

@@ -4,7 +4,7 @@ export function DmsPage() {
   const { dms, openItemSheet } = useOutreach();
 
   return (
-    <section className="oa-view is-two-col" aria-label="DMs">
+    <section className="oa-view" aria-label="DMs">
       <div className="oa-card">
         <h2 className="tactile-color-blue">Outbound DMs</h2>
         {dms.length === 0 ? (
@@ -36,7 +36,7 @@ export function DmsPage() {
                   <span className="oa-dot ms" style={{ background: bg }}>
                     forum
                   </span>
-                  <span>
+                  <span className="oa-row-text">
                     <b>{dm.title}</b>
                     <small>{meta}</small>
                   </span>

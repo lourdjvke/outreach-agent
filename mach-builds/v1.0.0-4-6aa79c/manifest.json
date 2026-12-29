@@ -1,0 +1,20 @@
+{
+  "jobId": "mach_1798548695228_6aa79c",
+  "slug": "outreach-agent",
+  "appName": "Outreach Agent",
+  "packageName": "cloud.getmach.outreachagent",
+  "versionName": "1.0.0",
+  "versionCode": 4,
+  "branch": "main",
+  "repo": "lourdjvke/outreach-agent",
+  "repoFolder": "mach-builds/v1.0.0-4-6aa79c",
+  "apkUrl": "https://apps.getmach.cloud/api/jobs/mach_1798548695228_6aa79c/download?type=apk",
+  "zipUrl": "https://apps.getmach.cloud/api/jobs/mach_1798548695228_6aa79c/download?type=zip",
+  "installUrl": "https://apps.getmach.cloud/i/mach_1798548695228_6aa79c",
+  "qrCodeUrl": "https://apps.getmach.cloud/api/jobs/mach_1798548695228_6aa79c/qr",
+  "apkSize": null,
+  "zipSize": 9815512,
+  "createdAt": "2026-12-29T12:51:35.228Z",
+  "updatedAt": "2026-12-29T12:52:25.612Z",
+  "archivedAt": "2026-12-29T12:52:26.070Z"
+}

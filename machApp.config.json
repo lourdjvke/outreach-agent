@@ -1,0 +1,43 @@
+{
+  "appName": "Outreach Agent",
+  "packageName": "cloud.getmach.outreachagent",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "alwaysOn": true,
+  "icon": {
+    "url": "https://outreach-agent.getmach.cloud/icon.png"
+  },
+  "theme": {
+    "color": "#ffffff",
+    "statusBarColor": "#ffffff",
+    "navigationBarColor": "#ffffff",
+    "statusBarStyle": "dark"
+  },
+  "splash": {
+    "mode": "none"
+  },
+  "behavior": {
+    "drawUnderStatusBar": true,
+    "fullscreen": false,
+    "defaultOrientation": "portrait"
+  },
+  "bridges": {
+    "enabled": [
+      "notify",
+      "notifications",
+      "background",
+      "display",
+      "overlay",
+      "haptics",
+      "env"
+    ]
+  },
+  "notify": {
+    "enabled": true,
+    "accountId": "75a80e655f62ceb9c9b94eba9dc3ae89",
+    "projectSlug": "outreach-agent",
+    "pollIntervalMs": 12000,
+    "foregroundTitle": "Outreach Agent active",
+    "foregroundBody": "Monitoring replies, WhatsApp leads & alerts"
+  }
+}

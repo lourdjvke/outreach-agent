@@ -38,6 +38,25 @@ export function morphTipPath(x: number, t: number): string {
 export function buzz(name: string): void {
   try {
     window.TactileHaptics?.play?.(name);
+    const w = window as Window & {
+      Mach?: {
+        isMachApk?: () => boolean;
+        env?: { isMachApk?: () => boolean };
+        haptics?: {
+          impact?: (style: 'light' | 'medium' | 'heavy') => void;
+          notify?: (type: 'success' | 'warning' | 'error') => void;
+        };
+      };
+    };
+    if (w.Mach?.isMachApk?.() || w.Mach?.env?.isMachApk?.()) {
+      if (name === 'successCascade' || name === 'toggleOn') {
+        w.Mach.haptics?.notify?.('success');
+      } else if (name === 'swooshUp' || name === 'swooshDown') {
+        w.Mach.haptics?.impact?.('medium');
+      } else {
+        w.Mach.haptics?.impact?.('light');
+      }
+    }
   } catch {
     // Ignore when haptics are unavailable
   }

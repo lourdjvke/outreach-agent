@@ -37,6 +37,9 @@ export function TodayPage() {
     alerts,
     resolveAlert,
     openItemSheet,
+    settings,
+    pushPermission,
+    enablePushNotifications,
   } = useOutreach();
 
   const [cvOpen, setCvOpen] = useState(false);
@@ -129,7 +132,10 @@ export function TodayPage() {
   const unattendedWa = whatsappLeads.filter((l) => !l.attended);
   const socialCount = opportunities.filter((o) => o.type === 'social' || Boolean(o.socialType)).length;
 
+  const showPushPrompt = settings.sendNotifications && pushPermission === 'default';
+
   const hasAttention =
+    showPushPrompt ||
     openReplyAlerts.length > 0 ||
     repliedWithoutAlert.length > 0 ||
     unattendedWa.length > 0 ||
@@ -348,6 +354,32 @@ export function TodayPage() {
             </p>
           ) : (
             <div className="attention-list">
+              {showPushPrompt && (
+                <div className="task-flat-row">
+                  <button
+                    type="button"
+                    aria-label="Enable push notifications"
+                    className="mark-hit"
+                    onClick={() => {
+                      buzz('toggleOn');
+                      void enablePushNotifications();
+                    }}
+                  >
+                    <i className="mark" />
+                  </button>
+                  <button
+                    type="button"
+                    className="task-text-btn"
+                    onClick={() => {
+                      buzz('toggleOn');
+                      void enablePushNotifications();
+                    }}
+                  >
+                    <u>Enable push notifications for replies &amp; leads</u>
+                  </button>
+                </div>
+              )}
+
               {/* Priority: Email reply alerts jump straight to action */}
               {openReplyAlerts.map((alert) => {
                 const subj = alert.subject || alert.title.replace(/^Reply:\s*/i, '');

@@ -10,6 +10,8 @@
   --coral: #ffb4a1;
   --mint: #a9ecd4;
   --sp: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--mach-safe-top, 0px), var(--mach-status-bar-height, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mach-safe-bottom, 0px), var(--mach-nav-bar-height, 0px));
 }
 
 @layer base {
@@ -65,7 +67,7 @@
 main.oa-main {
   max-width: 1080px;
   margin: auto;
-  padding: calc(16px + env(safe-area-inset-top)) 16px 130px;
+  padding: calc(16px + var(--safe-top)) 16px calc(130px + var(--safe-bottom));
   background: #ffffff;
 }
 
@@ -431,7 +433,7 @@ nav.oa-nav {
   position: fixed;
   left: 50%;
   translate: -50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: calc(12px + var(--safe-bottom));
   display: flex;
   gap: 2px;
   padding: 6px;
@@ -483,7 +485,7 @@ nav.oa-nav .on .ms {
 #fab {
   position: fixed;
   right: 16px;
-  bottom: calc(90px + env(safe-area-inset-bottom));
+  bottom: calc(90px + var(--safe-bottom));
   height: 60px;
   min-width: 60px;
   padding: 0 20px;
@@ -803,7 +805,7 @@ dialog.oa-dialog::backdrop {
 .ob-page-shell {
   min-height: 100dvh;
   background: #ffffff;
-  padding: calc(14px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  padding: calc(14px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
 }
@@ -2547,7 +2549,32 @@ textarea.oa-in:focus {
 }
 
 .legal-shell {
-  padding-top: calc(18px + env(safe-area-inset-top));
+  padding-top: calc(18px + var(--safe-top));
+}
+
+.notif-enable-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 20px;
+  background: #ffffff;
+  color: var(--pri);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: border-radius 0.35s var(--sp), transform 0.2s ease;
+}
+
+.notif-enable-btn:active {
+  border-radius: 12px;
+  transform: scale(0.98);
+}
+
+.notif-enable-btn .ms {
+  font-size: 19px;
 }
 
 .legal-wrap {

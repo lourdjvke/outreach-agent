@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { TactileRange } from '../components/TactileRange';
 import { useOutreach } from '../context/OutreachContext';
+import { isMachApkRuntime, openSystemNotificationSettings } from '../lib/machNotify';
 import { getGuideUrl, sendTestNotificationApi } from '../lib/workerApi';
 import { buzz } from '../utils/geometry';
 
@@ -32,6 +33,8 @@ export function SettingsPage() {
     saveInstructions,
     saveSearchConfig,
     logs,
+    pushPermission,
+    enablePushNotifications,
   } = useOutreach();
 
   const [agentDraft, setAgentDraft] = useState(settings.agentUrl);
@@ -202,6 +205,7 @@ export function SettingsPage() {
     if (!user) return;
     try {
       setNotifyBtnLabel('Sending…');
+      await enablePushNotifications();
       const res = await sendTestNotificationApi(user.uid, settings.agentUrl);
       setNotifyBtnLabel(res.ok ? 'Alert sent' : 'Check push setup');
       buzz(res.ok ? 'toggleOn' : 'detent');
@@ -585,7 +589,13 @@ export function SettingsPage() {
             <label className="tog">
               <span>
                 <b>Send notifications</b>
-                <small>Push alerts for replies &amp; duplicates</small>
+                <small>
+                  {pushPermission === 'granted'
+                    ? 'Push alerts active for replies & duplicates'
+                    : pushPermission === 'denied'
+                    ? 'Notifications blocked in browser or device settings'
+                    : 'Tap to allow push alerts for replies & duplicates'}
+                </small>
               </span>
               <input
                 type="checkbox"
@@ -594,10 +604,36 @@ export function SettingsPage() {
                 onChange={(e) => {
                   const next = e.target.checked;
                   buzz(next ? 'toggleOn' : 'detent');
+                  if (next) void enablePushNotifications();
                   void updateSetting('sendNotifications', next);
                 }}
               />
             </label>
+            {settings.sendNotifications && pushPermission !== 'granted' && pushPermission !== 'unsupported' && (
+              <button
+                type="button"
+                className="notif-enable-btn"
+                onClick={() => {
+                  buzz('detent');
+                  if (pushPermission === 'denied' && isMachApkRuntime()) {
+                    void openSystemNotificationSettings();
+                  } else {
+                    void enablePushNotifications().then((p) => {
+                      buzz(p === 'granted' ? 'toggleOn' : 'detent');
+                    });
+                  }
+                }}
+              >
+                <span className="ms">notifications_active</span>
+                <span>
+                  {pushPermission === 'denied'
+                    ? isMachApkRuntime()
+                      ? 'Open Android notification settings'
+                      : 'Allow notifications in browser site settings'
+                    : 'Enable push notifications'}
+                </span>
+              </button>
+            )}
             <label className="tog">
               <span>
                 <b>Ask before sending</b>

@@ -56,7 +56,15 @@ import {
   type LiveWhatsAppLead,
   type SearchConfig,
 } from '../lib/workerApi';
-import { stopMachNotify, subscribeMachNotify } from '../lib/machNotify';
+import {
+  getPushPermissionStatus,
+  initMachDisplay,
+  requestPushPermissions,
+  stopMachNotify,
+  subscribeMachNotify,
+  syncMachBackgroundStatus,
+  type PushPermissionState,
+} from '../lib/machNotify';
 import { DEFAULT_TASKS, type CvPayload, type OutreachItem } from '../types/outreach';
 import { buzz, createPdfUrl } from '../utils/geometry';
 
@@ -151,6 +159,8 @@ interface OutreachContextValue {
   toggleWhatsAppAttended: (leadId: string, attended: boolean) => Promise<void>;
   resolveAlert: (alertId: string, resolved: boolean) => Promise<void>;
   flushQueuedEmails: () => Promise<{ attempted: number; sentCount: number; failedCount: number; lastError?: string }>;
+  pushPermission: PushPermissionState;
+  enablePushNotifications: () => Promise<PushPermissionState>;
   // Scroll / nav memory
   lastAppPath: string;
   setLastAppPath: (path: string) => void;
@@ -374,6 +384,12 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   });
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [pushPermission, setPushPermission] = useState<PushPermissionState>('default');
+
+  useEffect(() => {
+    initMachDisplay();
+    void getPushPermissionStatus().then(setPushPermission);
+  }, []);
 
   const settingsRef = useRef<StoredSettings>(DEFAULT_SETTINGS);
   useEffect(() => {
@@ -429,6 +445,11 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     document.body.classList.toggle('paused', paused);
     return () => document.body.classList.remove('paused');
   }, [paused]);
+
+  useEffect(() => {
+    const openCount = alerts.filter((a) => !a.resolved).length;
+    void syncMachBackgroundStatus(paused, openCount);
+  }, [paused, alerts]);
 
   const hydrateForUser = useCallback(async (firebaseUser: User) => {
     const uid = firebaseUser.uid;
@@ -613,9 +634,10 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       if (firebaseUser) {
         await hydrateForUser(firebaseUser);
         void refreshDashboardForUid(firebaseUser.uid);
-        void subscribeMachNotify(firebaseUser.uid);
+        void subscribeMachNotify(firebaseUser.uid).then(setPushPermission);
       } else {
         stopMachNotify();
+        void getPushPermissionStatus().then(setPushPermission);
         setOnboarded(false);
         setCv(null);
         setSettings(DEFAULT_SETTINGS);
@@ -917,6 +939,12 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     return result;
   }, [user, refreshDashboardForUid]);
 
+  const enablePushNotifications = useCallback(async () => {
+    const perm = await requestPushPermissions(user?.uid);
+    setPushPermission(perm);
+    return perm;
+  }, [user?.uid]);
+
   return (
     <OutreachContext.Provider
       value={{
@@ -979,6 +1007,8 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         toggleWhatsAppAttended,
         resolveAlert,
         flushQueuedEmails,
+        pushPermission,
+        enablePushNotifications,
         lastAppPath,
         setLastAppPath,
       }}

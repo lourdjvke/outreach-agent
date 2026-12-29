@@ -16,11 +16,13 @@ import {
   type User,
 } from 'firebase/auth';
 import { useLocation } from 'react-router-dom';
+import { onValue, ref } from 'firebase/database';
 import {
   DEFAULT_SETTINGS,
   auth,
   googleProvider,
   loadUserNode,
+  rtdb,
   saveUserOnboarding,
   saveUserPaused,
   saveUserProfileMeta,
@@ -29,6 +31,25 @@ import {
   type StoredOnboarding,
   type StoredSettings,
 } from '../lib/firebase';
+import {
+  createEmptyStats,
+  fetchDashboard,
+  resolveAlertApi,
+  saveInstructionsApi,
+  saveSearchConfigApi,
+  updateWhatsAppAttendedApi,
+  type AgentInstructions,
+  type AgentStats,
+  type AgentStatusData,
+  type LiveAlertRecord,
+  type LiveContactRecord,
+  type LiveDmRecord,
+  type LiveEmailRecord,
+  type LiveLogRecord,
+  type LiveOpportunity,
+  type LiveWhatsAppLead,
+  type SearchConfig,
+} from '../lib/workerApi';
 import { DEFAULT_TASKS, type CvPayload, type OutreachItem } from '../types/outreach';
 import { buzz, createPdfUrl } from '../utils/geometry';
 
@@ -91,6 +112,25 @@ interface OutreachContextValue {
   ) => Promise<void>;
   saveAgentUrl: (url: string) => Promise<void>;
   saveAccount: (gmail: string, appPassword: string) => Promise<void>;
+  // Live Worker + RTDB data (zero mock data)
+  agentStatus: AgentStatusData;
+  agentStats: AgentStats;
+  opportunities: LiveOpportunity[];
+  emails: LiveEmailRecord[];
+  whatsappLeads: LiveWhatsAppLead[];
+  dms: LiveDmRecord[];
+  alerts: LiveAlertRecord[];
+  logs: LiveLogRecord[];
+  contacts: LiveContactRecord[];
+  instructions: AgentInstructions;
+  searchConfig: SearchConfig;
+  dashboardLoading: boolean;
+  dashboardError: string | null;
+  refreshDashboard: () => Promise<void>;
+  saveInstructions: (payload: Partial<AgentInstructions>) => Promise<void>;
+  saveSearchConfig: (payload: Partial<SearchConfig>) => Promise<void>;
+  toggleWhatsAppAttended: (leadId: string, attended: boolean) => Promise<void>;
+  resolveAlert: (alertId: string, resolved: boolean) => Promise<void>;
   // Scroll / nav memory
   lastAppPath: string;
   setLastAppPath: (path: string) => void;
@@ -258,6 +298,45 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [lastAppPath, setLastAppPath] = useState('/');
 
+  // Live Worker + RTDB state (no mock values)
+  const [agentStatus, setAgentStatus] = useState<AgentStatusData>({
+    state: 'idle',
+    paused: false,
+    message: 'Waiting for your agent to connect',
+    subMessage: 'Copy your guide URL from Settings to begin',
+    endpoint: '',
+    operation: '',
+    lastActiveAt: 0,
+    updatedAt: 0,
+  });
+  const [agentStats, setAgentStats] = useState<AgentStats>(() => createEmptyStats());
+  const [opportunities, setOpportunities] = useState<LiveOpportunity[]>([]);
+  const [emails, setEmails] = useState<LiveEmailRecord[]>([]);
+  const [whatsappLeads, setWhatsappLeads] = useState<LiveWhatsAppLead[]>([]);
+  const [dms, setDms] = useState<LiveDmRecord[]>([]);
+  const [alerts, setAlerts] = useState<LiveAlertRecord[]>([]);
+  const [logs, setLogs] = useState<LiveLogRecord[]>([]);
+  const [contacts, setContacts] = useState<LiveContactRecord[]>([]);
+  const [instructions, setInstructions] = useState<AgentInstructions>({
+    explicitInstructions: '',
+    nonNegotiables: [],
+    preferences: [],
+  });
+  const [searchConfig, setSearchConfig] = useState<SearchConfig>({
+    keywords: [],
+    locations: ['Remote'],
+    recencyDays: 7,
+  });
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+
+  const settingsRef = useRef<StoredSettings>(DEFAULT_SETTINGS);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  const rtdbDebounceRef = useRef<number | null>(null);
+
   const debounceTimersRef = useRef<Record<string, number>>({});
   const draftRef = useRef({
     goal,
@@ -396,21 +475,100 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refreshDashboardForUid = useCallback(
+    async (uid: string, customAgentUrl?: string) => {
+      setDashboardLoading(true);
+      try {
+        const data = await fetchDashboard(uid, customAgentUrl ?? settingsRef.current.agentUrl);
+        if (data?.ok) {
+          setAgentStatus(data.status);
+          setAgentStats(data.stats);
+          setOpportunities(Array.isArray(data.opportunities) ? data.opportunities : []);
+          setEmails(Array.isArray(data.emails) ? data.emails : []);
+          setWhatsappLeads(Array.isArray(data.whatsapp) ? data.whatsapp : []);
+          setDms(Array.isArray(data.dms) ? data.dms : []);
+          setAlerts(Array.isArray(data.alerts) ? data.alerts : []);
+          setLogs(Array.isArray(data.logs) ? data.logs : []);
+          setContacts(Array.isArray(data.contacts) ? data.contacts : []);
+          if (data.instructions) setInstructions(data.instructions);
+          if (data.searchConfig) setSearchConfig(data.searchConfig);
+          setDashboardError(null);
+        }
+      } catch (err) {
+        setDashboardError(
+          err instanceof Error ? err.message : 'Unable to reach Outreach Worker API.'
+        );
+      } finally {
+        setDashboardLoading(false);
+      }
+    },
+    []
+  );
+
+  const refreshDashboard = useCallback(async () => {
+    if (!user) return;
+    await refreshDashboardForUid(user.uid, settingsRef.current.agentUrl);
+  }, [user, refreshDashboardForUid]);
+
   // Firebase Auth state listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
       if (firebaseUser) {
         await hydrateForUser(firebaseUser);
+        void refreshDashboardForUid(firebaseUser.uid);
+        // Optional Mach Notify subscription hook when SDK is ready
+        try {
+          window.MachNotify?.subscribe?.({ userId: firebaseUser.uid });
+        } catch {
+          // Ignore if notifications denied or unavailable
+        }
       } else {
         setOnboarded(false);
         setCv(null);
         setSettings(DEFAULT_SETTINGS);
+        setAgentStats(createEmptyStats());
+        setOpportunities([]);
+        setEmails([]);
+        setWhatsappLeads([]);
+        setDms([]);
+        setAlerts([]);
+        setLogs([]);
+        setContacts([]);
+        setInstructions({ explicitInstructions: '', nonNegotiables: [], preferences: [] });
+        setSearchConfig({ keywords: [], locations: ['Remote'], recencyDays: 7 });
       }
       setAuthLoading(false);
     });
     return () => unsub();
-  }, [hydrateForUser]);
+  }, [hydrateForUser, refreshDashboardForUid]);
+
+  // Live RTDB listener to refresh Worker-computed dashboard when data changes
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+    let firstSnap = true;
+    const unsub = onValue(
+      ref(rtdb, `users/${uid}`),
+      () => {
+        if (firstSnap) {
+          firstSnap = false;
+          return;
+        }
+        if (rtdbDebounceRef.current) window.clearTimeout(rtdbDebounceRef.current);
+        rtdbDebounceRef.current = window.setTimeout(() => {
+          void refreshDashboardForUid(uid);
+        }, 450);
+      },
+      () => {
+        // Ignore listener errors gracefully; Worker API handles reads
+      }
+    );
+    return () => {
+      if (rtdbDebounceRef.current) window.clearTimeout(rtdbDebounceRef.current);
+      unsub();
+    };
+  }, [user, refreshDashboardForUid]);
 
   const allPicks = () => {
     const trimmed = ownNiche.trim();
@@ -561,6 +719,54 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     setFallbackItem(item);
   };
 
+  const saveInstructions = useCallback(
+    async (payload: Partial<AgentInstructions>) => {
+      if (!user) return;
+      await saveInstructionsApi(user.uid, payload, settingsRef.current.agentUrl);
+      setInstructions((prev) => ({
+        ...prev,
+        ...payload,
+      }));
+    },
+    [user]
+  );
+
+  const saveSearchConfig = useCallback(
+    async (payload: Partial<SearchConfig>) => {
+      if (!user) return;
+      await saveSearchConfigApi(user.uid, payload, settingsRef.current.agentUrl);
+      setSearchConfig((prev) => ({
+        ...prev,
+        ...payload,
+      }));
+    },
+    [user]
+  );
+
+  const toggleWhatsAppAttended = useCallback(
+    async (leadId: string, attended: boolean) => {
+      if (!user) return;
+      setWhatsappLeads((prev) =>
+        prev.map((l) => (l.id === leadId ? { ...l, attended } : l))
+      );
+      await updateWhatsAppAttendedApi(user.uid, leadId, attended, settingsRef.current.agentUrl);
+      void refreshDashboardForUid(user.uid);
+    },
+    [user, refreshDashboardForUid]
+  );
+
+  const resolveAlert = useCallback(
+    async (alertId: string, resolved: boolean) => {
+      if (!user) return;
+      setAlerts((prev) =>
+        prev.map((a) => (a.id === alertId ? { ...a, resolved } : a))
+      );
+      await resolveAlertApi(user.uid, alertId, resolved, settingsRef.current.agentUrl);
+      void refreshDashboardForUid(user.uid);
+    },
+    [user, refreshDashboardForUid]
+  );
+
   return (
     <OutreachContext.Provider
       value={{
@@ -598,6 +804,24 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         updateSetting,
         saveAgentUrl,
         saveAccount,
+        agentStatus,
+        agentStats,
+        opportunities,
+        emails,
+        whatsappLeads,
+        dms,
+        alerts,
+        logs,
+        contacts,
+        instructions,
+        searchConfig,
+        dashboardLoading,
+        dashboardError,
+        refreshDashboard,
+        saveInstructions,
+        saveSearchConfig,
+        toggleWhatsAppAttended,
+        resolveAlert,
         lastAppPath,
         setLastAppPath,
       }}

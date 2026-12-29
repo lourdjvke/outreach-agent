@@ -1,25 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
-import { AGENT_STEPS, DEFAULT_TASKS } from '../types/outreach';
 import { MORPH_SHAPES, buzz, polyClip } from '../utils/geometry';
 
-const TASK_DETAILS = [
-  'Three local business leads sent replies on WhatsApp waiting for your response.',
-  'Ada asked to see two recent project links along with your availability this week.',
-  'Northwind requested an interview window for the Product designer role.',
-  'Review the personalized intro draft prepared for Bloom Bakery before sending.',
-];
+type StatsWindow = 'last24h' | 'last7d' | 'lifetime';
+
+function formatRelativeTime(ts: number): string {
+  if (!ts) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Active just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `Last active ${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `Last active ${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `Last active ${days}d ago`;
+}
 
 export function TodayPage() {
   const navigate = useNavigate();
-  const { cv, paused, checkedTasks, toggleTask, openItemSheet } = useOutreach();
+  const {
+    cv,
+    paused,
+    agentStatus,
+    agentStats,
+    opportunities,
+    whatsappLeads,
+    alerts,
+    resolveAlert,
+    openItemSheet,
+  } = useOutreach();
 
   // CV accordion closed by default; Status is the primary expanded focus
   const [cvOpen, setCvOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(true);
+  const [windowKey, setWindowKey] = useState<StatsWindow>('lifetime');
 
-  const [statusIdx, setStatusIdx] = useState(0);
   const [blobStep, setBlobStep] = useState(0);
   const [sealStep, setSealStep] = useState(0);
   const [burstKey, setBurstKey] = useState(0);
@@ -27,18 +43,18 @@ export function TodayPage() {
 
   const trackRef = useRef<HTMLDivElement | null>(null);
 
+  // Morph blob slowly only when actively running
   useEffect(() => {
-    if (paused) return;
+    if (paused || agentStatus.state !== 'running') return;
     const id = window.setInterval(() => {
       setBlobStep((prev) => prev + 1);
-      setStatusIdx((prev) => (prev + 1) % AGENT_STEPS.length);
-    }, 4000);
+    }, 3600);
     return () => window.clearInterval(id);
-  }, [paused]);
+  }, [paused, agentStatus.state]);
 
   useEffect(() => {
     setBlobStep((prev) => prev + 1);
-  }, [paused]);
+  }, [paused, agentStatus.state]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -48,20 +64,17 @@ export function TodayPage() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Re-hydrate tactile gradients whenever accordion / status expands
   useEffect(() => {
     window.TactileGlass?.hydrateTactileColors?.(document);
-  }, [cvOpen, statusOpen]);
+  }, [cvOpen, statusOpen, windowKey, alerts.length]);
 
   const handleToggleCv = () => {
     setCvOpen((prev) => {
       const next = !prev;
       if (next) {
-        // Opening CV shrinks Status into compact single-line bar
         setStatusOpen(false);
         buzz('toggleOn');
       } else {
-        // Closing CV brings Status right back to full expanded view
         setStatusOpen(true);
         buzz('detent');
       }
@@ -70,7 +83,6 @@ export function TodayPage() {
   };
 
   const isStatusExpanded = cvOpen ? statusOpen : true;
-
   const blobShape = MORPH_SHAPES[blobStep % MORPH_SHAPES.length];
   const sealShape = MORPH_SHAPES[sealStep % MORPH_SHAPES.length];
 
@@ -90,14 +102,32 @@ export function TodayPage() {
     buzz('detent');
   };
 
-  const statusText = paused
-    ? 'Paused. Nothing is being sent'
-    : AGENT_STEPS[statusIdx][0];
+  const statusText = paused ? 'Paused. Nothing is being sent' : agentStatus.message;
+  const relativeLast = formatRelativeTime(agentStatus.lastActiveAt);
   const subText = paused
     ? 'Resume when you’re ready'
-    : AGENT_STEPS[statusIdx][1];
+    : agentStatus.state === 'running' && relativeLast
+    ? `${agentStatus.subMessage} · ${relativeLast}`
+    : relativeLast || agentStatus.subMessage;
 
+  const bucket = agentStats[windowKey];
   const hideMd = cv?.hideMd ?? false;
+
+  const openAlerts = alerts.filter((a) => !a.resolved);
+  const unattendedWa = whatsappLeads.filter((l) => !l.attended);
+
+  const oppMatchCount = opportunities.length;
+  const oppSubtitle =
+    oppMatchCount > 0
+      ? `${agentStats.lifetime.applicationsSubmitted} applied · ${agentStats.lifetime.opportunitiesEvaluated} evaluated`
+      : 'Waiting for agent discovery';
+
+  const waSubtitle =
+    unattendedWa.length > 0
+      ? `${unattendedWa.length} waiting for handoff`
+      : whatsappLeads.length > 0
+      ? 'All logged leads attended'
+      : 'No leads logged yet';
 
   return (
     <section className="oa-view is-two-col" aria-label="Today">
@@ -204,7 +234,7 @@ export function TodayPage() {
           </div>
         </div>
 
-        {/* 2. Status Hero + Sent/Opened/Replied (shrinks to 1-line bar when CV is open) */}
+        {/* 2. Status Hero + real stats (shrinks to 1-line bar when CV is open) */}
         {!isStatusExpanded ? (
           <button
             type="button"
@@ -215,7 +245,8 @@ export function TodayPage() {
             }}
           >
             <span className="status-compact-text">
-              <b>Status:</b> {statusText}
+              <b>{paused ? 'Paused:' : agentStatus.state === 'running' ? 'Running:' : 'Idle:'}</b>{' '}
+              {statusText}
             </span>
             <span className="ms" style={{ fontSize: 20 }}>
               expand_content
@@ -244,18 +275,48 @@ export function TodayPage() {
                   rotate: `${blobStep * 45}deg`,
                 }}
               />
-              <p>Status</p>
+              <p>
+                {paused
+                  ? 'Paused'
+                  : agentStatus.state === 'running'
+                  ? 'Agent running'
+                  : 'Agent idle'}
+              </p>
               <strong aria-live="polite">{statusText}</strong>
               <p>{subText}</p>
             </div>
 
+            <div className="oa-group stats-window-switch" role="tablist" aria-label="Stats window">
+              {(
+                [
+                  ['last24h', '24h'],
+                  ['last7d', '7d'],
+                  ['lifetime', 'Lifetime'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={windowKey === key}
+                  className={windowKey === key ? 'on' : ''}
+                  onClick={() => {
+                    setWindowKey(key);
+                    buzz('detent');
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div className="oa-nums">
               <button type="button" onClick={() => navigate('/email')}>
-                <b className="tactile-color-violet">248</b>
+                <b className="tactile-color-violet">{bucket.emailsSent}</b>
                 <span>sent</span>
               </button>
               <button type="button" onClick={() => navigate('/email')}>
-                <b className="tactile-color-blue">131</b>
+                <b className="tactile-color-blue">{bucket.emailsOpened}</b>
                 <span>opened</span>
               </button>
               <button
@@ -263,7 +324,7 @@ export function TodayPage() {
                 className="hot tc tactile-bg-green"
                 onClick={() => navigate('/email')}
               >
-                <b>27</b>
+                <b>{bucket.emailsReplied}</b>
                 <span>replied</span>
               </button>
             </div>
@@ -275,59 +336,77 @@ export function TodayPage() {
         {/* 3. Flat "Needs your attention" directly in the pure white body */}
         <div className="attention-flat">
           <h2>Needs your attention</h2>
-          <div className="attention-list">
-            {DEFAULT_TASKS.map((task, idx) => {
-              const checked = checkedTasks[idx];
-              return (
-                <div
-                  key={task}
-                  className={`task-flat-row ${checked ? 'on' : ''}`}
-                >
+          {openAlerts.length === 0 && unattendedWa.length === 0 ? (
+            <p className="oa-empty-flat">
+              You’re all caught up. Alerts, duplicate WhatsApp warnings, and pending replies show up here automatically.
+            </p>
+          ) : (
+            <div className="attention-list">
+              {openAlerts.map((alert) => (
+                <div key={alert.id} className="task-flat-row">
                   <button
                     type="button"
                     role="checkbox"
-                    aria-checked={checked}
-                    aria-label={`Mark "${task}" as ${checked ? 'incomplete' : 'complete'}`}
-                    className={`mark-hit ${checked ? 'on' : ''}`}
+                    aria-checked={Boolean(alert.resolved)}
+                    aria-label={`Resolve alert "${alert.title}"`}
+                    className={`mark-hit ${alert.resolved ? 'on' : ''}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      toggleTask(idx);
+                      buzz('toggleOn');
+                      void resolveAlert(alert.id, true);
                     }}
                   >
-                    <i
-                      className={`mark ${checked ? 'tactile-bg-green' : ''}`}
-                      style={checked ? { clipPath: polyClip(4, 0.22) } : undefined}
-                    />
+                    <i className="mark" />
                   </button>
-
                   <button
                     type="button"
                     className="task-text-btn"
                     onClick={(e) =>
                       openItemSheet(e.currentTarget, {
-                        id: `task-${idx}`,
-                        icon: 'check_circle',
-                        title: task,
-                        meta: checked ? 'Completed' : 'Needs your attention',
-                        bg: checked ? '#a9ecd4' : '#eceafd',
-                        detail: TASK_DETAILS[idx] ?? task,
+                        id: `alert-${alert.id}`,
+                        icon: alert.type === 'duplicate_whatsapp' ? 'warning' : 'notifications',
+                        title: alert.title,
+                        meta:
+                          alert.type === 'duplicate_whatsapp'
+                            ? 'Duplicate WhatsApp alert'
+                            : 'Agent alert',
+                        bg: '#ffb4a1',
+                        detail: alert.detail || alert.title,
                       })
                     }
                   >
-                    <u>{task}</u>
+                    <u>{alert.title}</u>
                   </button>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+
+              {unattendedWa.slice(0, 4).map((lead) => (
+                <div key={`wa-${lead.id}`} className="task-flat-row">
+                  <button
+                    type="button"
+                    aria-label={`Open ${lead.name} in WhatsApp`}
+                    className="mark-hit"
+                    onClick={() => navigate('/whatsapp')}
+                  >
+                    <i className="mark" />
+                  </button>
+                  <button
+                    type="button"
+                    className="task-text-btn"
+                    onClick={() => navigate('/whatsapp')}
+                  >
+                    <u>Send WhatsApp draft to {lead.name}</u>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 4. Opportunities stays with its own card look */}
         <div className="oa-card">
           <h2 className="tactile-color-coral">Opportunities</h2>
-          {cv?.niche && (
-            <p style={{ marginBottom: 10 }}>Matched to {cv.niche} (sample)</p>
-          )}
+          {cv?.niche && <p style={{ marginBottom: 10 }}>Focused on {cv.niche}</p>}
           <div className="oa-list">
             <button
               type="button"
@@ -335,8 +414,12 @@ export function TodayPage() {
               onClick={() => navigate('/jobs')}
             >
               <span>
-                <b>Three job matches</b>
-                <small>Review and apply</small>
+                <b>
+                  {oppMatchCount === 1
+                    ? '1 opportunity found'
+                    : `${oppMatchCount} opportunities found`}
+                </b>
+                <small>{oppSubtitle}</small>
               </span>
               <span className="ms">chevron_right</span>
             </button>
@@ -346,11 +429,29 @@ export function TodayPage() {
               onClick={() => navigate('/whatsapp')}
             >
               <span>
-                <b>Business contacts</b>
-                <small>Drafts ready to send</small>
+                <b>
+                  {whatsappLeads.length === 1
+                    ? '1 business contact'
+                    : `${whatsappLeads.length} business contacts`}
+                </b>
+                <small>{waSubtitle}</small>
               </span>
               <span className="ms">chevron_right</span>
             </button>
+          </div>
+          <div className="oa-mini-stats">
+            <span>
+              <b>{bucket.opportunitiesDiscovered}</b> found
+            </span>
+            <span>
+              <b>{bucket.applicationsSubmitted}</b> applied
+            </span>
+            <span>
+              <b>{bucket.whatsappAttended}</b> WA attended
+            </span>
+            <span>
+              <b>{bucket.pendingResponses}</b> pending
+            </span>
           </div>
         </div>
       </div>

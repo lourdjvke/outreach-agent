@@ -2,7 +2,17 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TactileRange } from '../components/TactileRange';
 import { useOutreach } from '../context/OutreachContext';
+import { getGuideUrl, sendTestNotificationApi } from '../lib/workerApi';
 import { buzz } from '../utils/geometry';
+
+function formatLogTime(ts: number): string {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -15,6 +25,11 @@ export function SettingsPage() {
     updateSetting,
     saveAgentUrl,
     saveAccount,
+    instructions,
+    searchConfig,
+    saveInstructions,
+    saveSearchConfig,
+    logs,
   } = useOutreach();
 
   const [agentDraft, setAgentDraft] = useState(settings.agentUrl);
@@ -22,8 +37,22 @@ export function SettingsPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  const [explicitDraft, setExplicitDraft] = useState(instructions.explicitInstructions || '');
+  const [nonNegDraft, setNonNegDraft] = useState(
+    (instructions.nonNegotiables || []).join('\n')
+  );
+  const [prefsDraft, setPrefsDraft] = useState((instructions.preferences || []).join('\n'));
+  const [keywordsDraft, setKeywordsDraft] = useState((searchConfig.keywords || []).join(', '));
+  const [locationsDraft, setLocationsDraft] = useState(
+    (searchConfig.locations || ['Remote']).join(', ')
+  );
+  const [recencyDraft, setRecencyDraft] = useState(String(searchConfig.recencyDays || 7));
+
   const [agentBtnLabel, setAgentBtnLabel] = useState('Save agent');
   const [accountBtnLabel, setAccountBtnLabel] = useState('Save account');
+  const [rulesBtnLabel, setRulesBtnLabel] = useState('Save instructions');
+  const [guideCopied, setGuideCopied] = useState(false);
+  const [notifyBtnLabel, setNotifyBtnLabel] = useState('Send test alert');
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
@@ -33,6 +62,32 @@ export function SettingsPage() {
   useEffect(() => {
     setGmailDraft(settings.gmail);
   }, [settings.gmail]);
+
+  useEffect(() => {
+    setExplicitDraft(instructions.explicitInstructions || '');
+    setNonNegDraft((instructions.nonNegotiables || []).join('\n'));
+    setPrefsDraft((instructions.preferences || []).join('\n'));
+  }, [instructions]);
+
+  useEffect(() => {
+    setKeywordsDraft((searchConfig.keywords || []).join(', '));
+    setLocationsDraft((searchConfig.locations || ['Remote']).join(', '));
+    setRecencyDraft(String(searchConfig.recencyDays || 7));
+  }, [searchConfig]);
+
+  const guideUrl = user ? getGuideUrl(user.uid, settings.agentUrl) : '';
+
+  const handleCopyGuide = () => {
+    if (!guideUrl) return;
+    navigator.clipboard?.writeText(guideUrl).then(
+      () => {
+        setGuideCopied(true);
+        buzz('toggleOn');
+        window.setTimeout(() => setGuideCopied(false), 2200);
+      },
+      () => buzz('detent')
+    );
+  };
 
   const handleSaveAgent = async () => {
     try {
@@ -60,6 +115,64 @@ export function SettingsPage() {
       setAccountBtnLabel('Couldn’t save');
       buzz('detent');
       window.setTimeout(() => setAccountBtnLabel('Save account'), 2500);
+    }
+  };
+
+  const handleSaveRules = async () => {
+    try {
+      setRulesBtnLabel('Saving…');
+      const nonNegotiables = nonNegDraft
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const preferences = prefsDraft
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const keywords = keywordsDraft
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const locations = locationsDraft
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const recencyDays = Math.min(Math.max(Number(recencyDraft) || 7, 1), 90);
+
+      await Promise.all([
+        saveInstructions({
+          explicitInstructions: explicitDraft.trim(),
+          nonNegotiables,
+          preferences,
+        }),
+        saveSearchConfig({
+          keywords,
+          locations: locations.length ? locations : ['Remote'],
+          recencyDays,
+        }),
+      ]);
+      setRulesBtnLabel('Saved');
+      buzz('toggleOn');
+      window.setTimeout(() => setRulesBtnLabel('Save instructions'), 2200);
+    } catch {
+      setRulesBtnLabel('Couldn’t save');
+      buzz('detent');
+      window.setTimeout(() => setRulesBtnLabel('Save instructions'), 2500);
+    }
+  };
+
+  const handleTestNotify = async () => {
+    if (!user) return;
+    try {
+      setNotifyBtnLabel('Sending…');
+      const res = await sendTestNotificationApi(user.uid, settings.agentUrl);
+      setNotifyBtnLabel(res.ok ? 'Alert sent' : 'Check push setup');
+      buzz(res.ok ? 'toggleOn' : 'detent');
+    } catch {
+      setNotifyBtnLabel('Couldn’t send');
+      buzz('detent');
+    } finally {
+      window.setTimeout(() => setNotifyBtnLabel('Send test alert'), 2500);
     }
   };
 
@@ -120,23 +233,115 @@ export function SettingsPage() {
         </div>
 
         <div className="oa-card">
-          <h2 className="tactile-color-violet">Your agent</h2>
-          <p>It runs outside this app. Connect it here.</p>
+          <h2 className="tactile-color-violet">Your agent guide</h2>
+          <p>Point your autonomous AI agent at this link so it loads your profile, rules, history, and tools.</p>
+          <div className="guide-copy-box">
+            <code>{guideUrl || 'Sign in to generate your guide link'}</code>
+            <button
+              type="button"
+              className="copy-icon-btn"
+              aria-label={guideCopied ? 'Guide URL copied' : 'Copy guide URL'}
+              onClick={handleCopyGuide}
+            >
+              <span className="ms">{guideCopied ? 'check' : 'content_copy'}</span>
+            </button>
+          </div>
+
           <label className="field">
-            Agent address
+            Custom Worker address (optional)
             <input
               type="url"
               value={agentDraft}
               onChange={(e) => setAgentDraft(e.target.value)}
-              placeholder="https://your-agent.example"
+              placeholder="https://outreach-agent-api.levity-build.workers.dev"
             />
           </label>
+          <div className="settings-btn-row">
+            <button
+              type="button"
+              className="cta tc tactile-bg-violet"
+              onClick={handleSaveAgent}
+            >
+              <span>{agentBtnLabel}</span>
+            </button>
+            <button
+              type="button"
+              className="settings-secondary-btn"
+              onClick={handleTestNotify}
+            >
+              {notifyBtnLabel}
+            </button>
+          </div>
+        </div>
+
+        <div className="oa-card">
+          <h2 className="tactile-color-coral">Instructions & rules</h2>
+          <label className="field">
+            Non-negotiables (one per line)
+            <textarea
+              className="oa-textarea"
+              rows={3}
+              value={nonNegDraft}
+              onChange={(e) => setNonNegDraft(e.target.value)}
+              placeholder="Only remote roles&#10;No unpaid internships"
+            />
+          </label>
+          <label className="field">
+            General preferences (one per line)
+            <textarea
+              className="oa-textarea"
+              rows={2}
+              value={prefsDraft}
+              onChange={(e) => setPrefsDraft(e.target.value)}
+              placeholder="Early-stage startups&#10;Async teams"
+            />
+          </label>
+          <label className="field">
+            Extra instructions
+            <textarea
+              className="oa-textarea"
+              rows={2}
+              value={explicitDraft}
+              onChange={(e) => setExplicitDraft(e.target.value)}
+              placeholder="How your agent should evaluate roles and introduce you"
+            />
+          </label>
+          <label className="field">
+            Search keywords (comma-separated)
+            <input
+              type="text"
+              value={keywordsDraft}
+              onChange={(e) => setKeywordsDraft(e.target.value)}
+              placeholder="Shopify, React, AI automation"
+            />
+          </label>
+          <div className="settings-split-fields">
+            <label className="field" style={{ flex: 1 }}>
+              Locations
+              <input
+                type="text"
+                value={locationsDraft}
+                onChange={(e) => setLocationsDraft(e.target.value)}
+                placeholder="Remote, US"
+              />
+            </label>
+            <label className="field" style={{ width: 96 }}>
+              Days fresh
+              <input
+                type="number"
+                min={1}
+                max={90}
+                value={recencyDraft}
+                onChange={(e) => setRecencyDraft(e.target.value)}
+              />
+            </label>
+          </div>
           <button
             type="button"
-            className="cta tc tactile-bg-violet"
-            onClick={handleSaveAgent}
+            className="cta tc tactile-bg-coral"
+            onClick={handleSaveRules}
           >
-            <span>{agentBtnLabel}</span>
+            <span>{rulesBtnLabel}</span>
           </button>
         </div>
 
@@ -170,7 +375,7 @@ export function SettingsPage() {
             <span className="ms">lock</span>
             <span>
               {settings.hasAppPassword
-                ? 'App password saved. Enter a new one to replace it.'
+                ? 'Hint saved only. Live SMTP sends require an email bridge configured on the Worker.'
                 : 'We never store your raw password in plaintext.'}
             </span>
           </div>
@@ -334,6 +539,25 @@ export function SettingsPage() {
             ariaLabel="Follow-up wait"
             onChange={(val) => void updateSetting('followupWait', val, { debounce: true })}
           />
+        </div>
+
+        <div className="oa-card">
+          <h2>Recent agent activity</h2>
+          {logs.length === 0 ? (
+            <p className="oa-empty-card">No endpoint activity logged yet.</p>
+          ) : (
+            <div className="oa-log-list">
+              {logs.slice(0, 8).map((entry) => (
+                <div key={entry.id} className="oa-log-item">
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <b>{entry.operation}</b>
+                    <small>{entry.endpoint}</small>
+                  </div>
+                  <span className="oa-log-time">{formatLogTime(entry.timestamp)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -1,38 +1,46 @@
 import { useState } from 'react';
 import { WavyProgress } from '../components/WavyProgress';
 import { useOutreach } from '../context/OutreachContext';
-import { WEEK_DAYS, WEEK_SHORT, WEEK_STATS } from '../types/outreach';
 import { buzz } from '../utils/geometry';
 
 export function EmailPage() {
-  const { paused } = useOutreach();
-  const [activeDay, setActiveDay] = useState(3);
+  const { paused, agentStats, emails, openItemSheet } = useOutreach();
+  const weekly = agentStats.weeklyEmails;
+  const [activeDay, setActiveDay] = useState(Math.max(0, weekly.length - 1));
+
+  const safeIdx = Math.min(activeDay, Math.max(0, weekly.length - 1));
+  const maxCount = Math.max(1, ...weekly.map((w) => w.count));
+  const activePoint = weekly[safeIdx];
 
   return (
     <section className="oa-view is-two-col" aria-label="Email">
       <div className="oa-card">
         <h2 className="tactile-color-coral">This week</h2>
-        <p>Open rate 53%</p>
-        <WavyProgress value={0.53} color="#4b39e8" paused={paused} />
-        <p>Reply rate 11%</p>
-        <WavyProgress value={0.11} color="#e4572e" paused={paused} />
-        <p>Average 35 emails a day</p>
+        <p>Open rate {agentStats.openRate}%</p>
+        <WavyProgress value={agentStats.openRate / 100} color="#4b39e8" paused={paused} />
+        <p>Reply rate {agentStats.replyRate}%</p>
+        <WavyProgress value={agentStats.replyRate / 100} color="#e4572e" paused={paused} />
+        <p>
+          Average {agentStats.dailyAverage}{' '}
+          {agentStats.dailyAverage === 1 ? 'email' : 'emails'} a day
+        </p>
       </div>
 
       <div className="oa-card">
         <h2>
-          {WEEK_DAYS[activeDay]}: {WEEK_STATS[activeDay]} sent
+          {activePoint ? `${activePoint.dayName}: ${activePoint.count} sent` : 'Last 7 days'}
         </h2>
         <div className="oa-bars">
-          {WEEK_STATS.map((count, i) => {
-            const active = i === activeDay;
+          {weekly.map((point, i) => {
+            const active = i === safeIdx;
+            const pct = point.count > 0 ? Math.max(16, (point.count / maxCount) * 100) : 10;
             return (
               <button
-                key={WEEK_DAYS[i]}
+                key={point.dateKey}
                 type="button"
-                aria-label={`${WEEK_DAYS[i]}, ${count} sent`}
+                aria-label={`${point.dayName}, ${point.count} sent`}
                 className={`tc ${active ? 'on tactile-bg-violet' : ''}`}
-                style={{ '--h': `${(count / 52) * 100}%` } as React.CSSProperties}
+                style={{ '--h': `${pct}%` } as React.CSSProperties}
                 onClick={() => {
                   setActiveDay(i);
                   buzz('detent');
@@ -42,11 +50,59 @@ export function EmailPage() {
           })}
         </div>
         <div className="oa-days">
-          {WEEK_SHORT.map((d) => (
-            <span key={d}>{d}</span>
+          {weekly.map((point) => (
+            <span key={point.dateKey}>{point.short}</span>
           ))}
         </div>
       </div>
+
+      {emails.length > 0 && (
+        <div className="oa-card">
+          <h2>Recent emails</h2>
+          <div className="oa-list">
+            {emails.slice(0, 10).map((em) => {
+              const statusLabel = em.replied
+                ? 'Replied'
+                : em.opened
+                ? 'Opened'
+                : em.status
+                ? em.status[0].toUpperCase() + em.status.slice(1)
+                : 'Queued';
+              return (
+                <button
+                  key={em.id}
+                  type="button"
+                  className="oa-row"
+                  onClick={(e) =>
+                    openItemSheet(e.currentTarget, {
+                      id: em.id,
+                      icon: 'mail',
+                      title: em.subject,
+                      meta: `${em.recipientName || em.to} · ${statusLabel}`,
+                      bg: em.replied ? '#a9ecd4' : '#eceafd',
+                      detail: em.bodyPreview || em.note || `Sent to ${em.to}`,
+                    })
+                  }
+                >
+                  <span
+                    className="oa-dot ms"
+                    style={{ background: em.replied ? '#a9ecd4' : '#eceafd' }}
+                  >
+                    mail
+                  </span>
+                  <span>
+                    <b>{em.subject}</b>
+                    <small>
+                      {em.recipientName || em.to} · {statusLabel}
+                    </small>
+                  </span>
+                  <span className="ms">chevron_right</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

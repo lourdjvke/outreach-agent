@@ -1,0 +1,343 @@
+import { auth } from './firebase';
+
+export const DEFAULT_WORKER_URL = 'https://outreach-agent-api.levity-build.workers.dev';
+
+export interface AgentStatusData {
+  state: 'running' | 'idle';
+  paused: boolean;
+  message: string;
+  subMessage: string;
+  endpoint: string;
+  operation: string;
+  lastActiveAt: number;
+  updatedAt: number;
+}
+
+export interface StatsBucket {
+  opportunitiesDiscovered: number;
+  opportunitiesEvaluated: number;
+  applicationsSubmitted: number;
+  emailsSent: number;
+  emailsOpened: number;
+  emailsReplied: number;
+  whatsappLogged: number;
+  whatsappAttended: number;
+  pendingResponses: number;
+  dmsSent: number;
+  dmsReplied: number;
+  otherActivities: number;
+  alertsCreated: number;
+}
+
+export interface WeeklyEmailPoint {
+  dateKey: string;
+  dayName: string;
+  short: string;
+  count: number;
+}
+
+export interface AgentStats {
+  lifetime: StatsBucket;
+  last7d: StatsBucket;
+  last24h: StatsBucket;
+  weeklyEmails: WeeklyEmailPoint[];
+  openRate: number;
+  replyRate: number;
+  dailyAverage: number;
+  computedAt: number;
+}
+
+export interface LiveOpportunity {
+  id: string;
+  title: string;
+  company?: string;
+  url?: string;
+  snippet?: string;
+  source?: string;
+  location?: string;
+  channel?: string;
+  status?: string;
+  evaluated?: boolean;
+  fitScore?: number | null;
+  evaluationDecision?: string;
+  evaluationReason?: string;
+  recommendedChannel?: string;
+  discoveredAt?: number;
+  appliedAt?: number;
+}
+
+export interface LiveEmailRecord {
+  id: string;
+  to: string;
+  recipientName?: string;
+  company?: string;
+  subject: string;
+  bodyPreview?: string;
+  status?: string;
+  opened?: boolean;
+  replied?: boolean;
+  priorTouchCount?: number;
+  sentAt?: number;
+  submittedAt?: number;
+  createdAt?: number;
+  note?: string;
+}
+
+export interface LiveWhatsAppLead {
+  id: string;
+  name: string;
+  phone?: string;
+  category?: string;
+  message: string;
+  attended?: boolean;
+  attendedAt?: number;
+  handoffNote?: string;
+  loggedAt?: number;
+  createdAt?: number;
+}
+
+export interface LiveDmRecord {
+  id: string;
+  title: string;
+  platform?: string;
+  status?: string;
+  detail?: string;
+  replied?: boolean;
+  sentAt?: number;
+  createdAt?: number;
+}
+
+export interface LiveAlertRecord {
+  id: string;
+  type?: string;
+  severity?: string;
+  title: string;
+  detail?: string;
+  route?: string;
+  phone?: string;
+  resolved?: boolean;
+  createdAt?: number;
+}
+
+export interface LiveLogRecord {
+  id: string;
+  endpoint: string;
+  operation: string;
+  message?: string;
+  timestamp: number;
+}
+
+export interface LiveContactRecord {
+  id: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  company?: string;
+  role?: string;
+  opportunityIds?: string[];
+  lastContactedAt?: number;
+}
+
+export interface AgentInstructions {
+  explicitInstructions: string;
+  nonNegotiables: string[];
+  preferences: string[];
+  updatedAt?: number;
+}
+
+export interface SearchConfig {
+  keywords: string[];
+  locations: string[];
+  recencyDays: number;
+  opportunityTypes?: string[];
+  updatedAt?: number;
+}
+
+export interface DashboardPayload {
+  ok: boolean;
+  userId: string;
+  paused: boolean;
+  status: AgentStatusData;
+  stats: AgentStats;
+  opportunities: LiveOpportunity[];
+  emails: LiveEmailRecord[];
+  whatsapp: LiveWhatsAppLead[];
+  dms: LiveDmRecord[];
+  alerts: LiveAlertRecord[];
+  logs: LiveLogRecord[];
+  contacts: LiveContactRecord[];
+  instructions: AgentInstructions;
+  searchConfig: SearchConfig;
+}
+
+export function resolveWorkerBase(customAgentUrl?: string): string {
+  const raw = (customAgentUrl || '').trim();
+  if (raw && /^https?:\/\//i.test(raw)) {
+    return raw.replace(/\/+$/, '');
+  }
+  return DEFAULT_WORKER_URL;
+}
+
+export function getGuideUrl(uid: string, customAgentUrl?: string): string {
+  return `${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/guide`;
+}
+
+async function authHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const user = auth.currentUser;
+  if (user) {
+    try {
+      const token = await user.getIdToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // Proceed without token if unavailable
+    }
+  }
+  return headers;
+}
+
+export async function fetchDashboard(
+  uid: string,
+  customAgentUrl?: string
+): Promise<DashboardPayload> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/dashboard`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`Worker dashboard request failed (${res.status})`);
+  }
+  return (await res.json()) as DashboardPayload;
+}
+
+export async function saveInstructionsApi(
+  uid: string,
+  payload: Partial<AgentInstructions>,
+  customAgentUrl?: string
+): Promise<void> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/instructions`, {
+    method: 'PUT',
+    headers: await authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `Failed to save instructions (${res.status})`);
+  }
+}
+
+export async function saveSearchConfigApi(
+  uid: string,
+  payload: Partial<SearchConfig>,
+  customAgentUrl?: string
+): Promise<void> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/config`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `Failed to save search config (${res.status})`);
+  }
+}
+
+export async function updateWhatsAppAttendedApi(
+  uid: string,
+  leadId: string,
+  attended: boolean,
+  customAgentUrl?: string
+): Promise<void> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(
+    `${base}/${encodeURIComponent(uid)}/whatsapp/${encodeURIComponent(leadId)}`,
+    {
+      method: 'PATCH',
+      headers: await authHeaders(),
+      body: JSON.stringify({ attended }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to update lead (${res.status})`);
+  }
+}
+
+export async function resolveAlertApi(
+  uid: string,
+  alertId: string,
+  resolved: boolean,
+  customAgentUrl?: string
+): Promise<void> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(
+    `${base}/${encodeURIComponent(uid)}/alerts/${encodeURIComponent(alertId)}`,
+    {
+      method: 'PATCH',
+      headers: await authHeaders(),
+      body: JSON.stringify({ resolved }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to update alert (${res.status})`);
+  }
+}
+
+export async function sendTestNotificationApi(
+  uid: string,
+  customAgentUrl?: string
+): Promise<{ ok: boolean; result?: unknown }> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/notify/test`, {
+    method: 'POST',
+    headers: await authHeaders(),
+  });
+  const data = (await res.json().catch(() => ({ ok: false }))) as {
+    ok: boolean;
+    result?: unknown;
+  };
+  return data;
+}
+
+export function createEmptyStats(): AgentStats {
+  const emptyBucket: StatsBucket = {
+    opportunitiesDiscovered: 0,
+    opportunitiesEvaluated: 0,
+    applicationsSubmitted: 0,
+    emailsSent: 0,
+    emailsOpened: 0,
+    emailsReplied: 0,
+    whatsappLogged: 0,
+    whatsappAttended: 0,
+    pendingResponses: 0,
+    dmsSent: 0,
+    dmsReplied: 0,
+    otherActivities: 0,
+    alertsCreated: 0,
+  };
+  const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const shortNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const now = Date.now();
+  const weeklyEmails: WeeklyEmailPoint[] = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const d = new Date(now - offset * 86400000);
+    weeklyEmails.push({
+      dateKey: d.toISOString().slice(0, 10),
+      dayName: dayNames[d.getUTCDay()],
+      short: shortNames[d.getUTCDay()],
+      count: 0,
+    });
+  }
+  return {
+    lifetime: { ...emptyBucket },
+    last7d: { ...emptyBucket },
+    last24h: { ...emptyBucket },
+    weeklyEmails,
+    openRate: 0,
+    replyRate: 0,
+    dailyAverage: 0,
+    computedAt: now,
+  };
+}

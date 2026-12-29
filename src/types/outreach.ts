@@ -176,6 +176,11 @@ declare global {
     TactileHaptics?: {
       play?: (recipe: string) => void;
     };
+    MachNotify?: {
+      subscribe?: (opts?: Record<string, unknown>) => Promise<unknown> | void;
+      requestPermission?: () => Promise<string>;
+      onMessage?: (cb: (msg: unknown) => void) => void;
+    };
     SpeechRecognition?: new () => SpeechRecognitionInstance;
     webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
   }

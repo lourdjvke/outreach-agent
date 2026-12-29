@@ -53,6 +53,7 @@ import {
   type LiveWhatsAppLead,
   type SearchConfig,
 } from '../lib/workerApi';
+import { stopMachNotify, subscribeMachNotify } from '../lib/machNotify';
 import { DEFAULT_TASKS, type CvPayload, type OutreachItem } from '../types/outreach';
 import { buzz, createPdfUrl } from '../utils/geometry';
 
@@ -583,13 +584,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       if (firebaseUser) {
         await hydrateForUser(firebaseUser);
         void refreshDashboardForUid(firebaseUser.uid);
-        // Optional Mach Notify subscription hook when SDK is ready
-        try {
-          window.MachNotify?.subscribe?.({ userId: firebaseUser.uid });
-        } catch {
-          // Ignore if notifications denied or unavailable
-        }
+        void subscribeMachNotify(firebaseUser.uid);
       } else {
+        stopMachNotify();
         setOnboarded(false);
         setCv(null);
         setSettings(DEFAULT_SETTINGS);

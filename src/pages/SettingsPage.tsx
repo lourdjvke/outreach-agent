@@ -1,24 +1,41 @@
 import { useState } from 'react';
+import { TactileRange } from '../components/TactileRange';
+import { useOutreach } from '../context/OutreachContext';
 import { buzz } from '../utils/geometry';
-import { TactileRange } from './TactileRange';
 
-export function SettingsView() {
+export function SettingsPage() {
+  const {
+    agentUrl,
+    setAgentUrl,
+    gmail,
+    setGmail,
+    sendEmail,
+    setSendEmail,
+    sendDms,
+    setSendDms,
+    applyJobs,
+    setApplyJobs,
+    askBefore,
+    setAskBefore,
+    enforceLimits,
+    setEnforceLimits,
+    saveDrafts,
+    setSaveDrafts,
+    dailyLimit,
+    setDailyLimit,
+    followupWait,
+    setFollowupWait,
+  } = useOutreach();
+
   const [agentBtnLabel, setAgentBtnLabel] = useState('Connect agent');
   const [accountBtnLabel, setAccountBtnLabel] = useState('Save account');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const [sendEmail, setSendEmail] = useState(true);
-  const [sendDms, setSendDms] = useState(true);
-  const [applyJobs, setApplyJobs] = useState(true);
-  const [askBefore, setAskBefore] = useState(true);
-
-  const [enforceLimits, setEnforceLimits] = useState(true);
-  const [saveDrafts, setSaveDrafts] = useState(true);
-  const [dailyLimit, setDailyLimit] = useState(40);
-  const [followupWait, setFollowupWait] = useState(3);
-
-  const toggleSwitch = (setter: React.Dispatch<React.SetStateAction<boolean>>, next: boolean) => {
+  const toggleSwitch = (
+    setter: React.Dispatch<React.SetStateAction<boolean>>,
+    next: boolean
+  ) => {
     setter(next);
     buzz(next ? 'toggleOn' : 'detent');
   };
@@ -31,7 +48,12 @@ export function SettingsView() {
           <p>It runs outside this app. Connect it here.</p>
           <label className="field">
             Agent address
-            <input type="url" placeholder="https://your-agent.example" />
+            <input
+              type="url"
+              value={agentUrl}
+              onChange={(e) => setAgentUrl(e.target.value)}
+              placeholder="https://your-agent.example"
+            />
           </label>
           <button
             type="button"
@@ -49,7 +71,13 @@ export function SettingsView() {
           <h2 className="tactile-color-blue">Google account</h2>
           <label className="field">
             Gmail address
-            <input type="email" autoComplete="off" placeholder="you@gmail.com" />
+            <input
+              type="email"
+              autoComplete="off"
+              value={gmail}
+              onChange={(e) => setGmail(e.target.value)}
+              placeholder="you@gmail.com"
+            />
           </label>
           <label className="field">
             Google app password

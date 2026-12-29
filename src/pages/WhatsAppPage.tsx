@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { WA_LEADS } from '../types/outreach';
 import { buzz } from '../utils/geometry';
 
-export function WhatsAppView() {
+export function WhatsAppPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const handleCopy = (id: string, message: string) => {

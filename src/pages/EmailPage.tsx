@@ -1,13 +1,11 @@
 import { useState } from 'react';
+import { WavyProgress } from '../components/WavyProgress';
+import { useOutreach } from '../context/OutreachContext';
 import { WEEK_DAYS, WEEK_SHORT, WEEK_STATS } from '../types/outreach';
 import { buzz } from '../utils/geometry';
-import { WavyProgress } from './WavyProgress';
 
-interface EmailViewProps {
-  paused: boolean;
-}
-
-export function EmailView({ paused }: EmailViewProps) {
+export function EmailPage() {
+  const { paused } = useOutreach();
   const [activeDay, setActiveDay] = useState(3);
 
   return (

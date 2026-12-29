@@ -1,22 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  AGENT_STEPS,
-  DEFAULT_TASKS,
-  type CvPayload,
-  type ViewId,
-} from '../types/outreach';
+import { useNavigate } from 'react-router-dom';
+import { useOutreach } from '../context/OutreachContext';
+import { AGENT_STEPS, DEFAULT_TASKS } from '../types/outreach';
 import { MORPH_SHAPES, buzz, polyClip } from '../utils/geometry';
 
-interface TodayViewProps {
-  cv: CvPayload | null;
-  paused: boolean;
-  onNavigate: (view: ViewId) => void;
-}
+export function TodayPage() {
+  const navigate = useNavigate();
+  const { cv, paused, checkedTasks, toggleTask } = useOutreach();
 
-export function TodayView({ cv, paused, onNavigate }: TodayViewProps) {
-  const [checkedTasks, setCheckedTasks] = useState<boolean[]>(() =>
-    DEFAULT_TASKS.map(() => false)
-  );
   const [statusIdx, setStatusIdx] = useState(0);
   const [blobStep, setBlobStep] = useState(0);
   const [sealStep, setSealStep] = useState(0);
@@ -25,7 +16,6 @@ export function TodayView({ cv, paused, onNavigate }: TodayViewProps) {
 
   const trackRef = useRef<HTMLDivElement | null>(null);
 
-  // Morph status blob & cycle agent status while active
   useEffect(() => {
     if (paused) return;
     const id = window.setInterval(() => {
@@ -35,12 +25,10 @@ export function TodayView({ cv, paused, onNavigate }: TodayViewProps) {
     return () => window.clearInterval(id);
   }, [paused]);
 
-  // Also morph once when pause state changes
   useEffect(() => {
     setBlobStep((prev) => prev + 1);
   }, [paused]);
 
-  // Ready badge morph + scribble pop
   useEffect(() => {
     const id = window.setInterval(() => {
       setSealStep((prev) => prev + 1);
@@ -55,8 +43,7 @@ export function TodayView({ cv, paused, onNavigate }: TodayViewProps) {
   const handleTrackScroll = () => {
     const tr = trackRef.current;
     if (!tr) return;
-    const back = tr.scrollLeft > (tr.scrollWidth - tr.clientWidth) / 2;
-    setOnSecondDoc(back);
+    setOnSecondDoc(tr.scrollLeft > (tr.scrollWidth - tr.clientWidth) / 2);
   };
 
   const handleArrowClick = () => {
@@ -67,15 +54,6 @@ export function TodayView({ cv, paused, onNavigate }: TodayViewProps) {
       behavior: 'smooth',
     });
     buzz('detent');
-  };
-
-  const toggleTask = (index: number) => {
-    setCheckedTasks((prev) => {
-      const next = [...prev];
-      next[index] = !next[index];
-      buzz(next[index] ? 'toggleOn' : 'detent');
-      return next;
-    });
   };
 
   const statusText = paused
@@ -198,14 +176,14 @@ export function TodayView({ cv, paused, onNavigate }: TodayViewProps) {
           <h2 className="tactile-color-coral">Opportunities</h2>
           {cv?.niche && <p style={{ marginBottom: 10 }}>Matched to {cv.niche} (sample)</p>}
           <div className="oa-list">
-            <button type="button" className="oa-row" onClick={() => onNavigate(1)}>
+            <button type="button" className="oa-row" onClick={() => navigate('/jobs')}>
               <span>
                 <b>Three job matches</b>
                 <small>Review and apply</small>
               </span>
               <span className="ms">chevron_right</span>
             </button>
-            <button type="button" className="oa-row" onClick={() => onNavigate(4)}>
+            <button type="button" className="oa-row" onClick={() => navigate('/whatsapp')}>
               <span>
                 <b>Business contacts</b>
                 <small>Drafts ready to send</small>
@@ -229,15 +207,15 @@ export function TodayView({ cv, paused, onNavigate }: TodayViewProps) {
         </div>
 
         <div className="oa-nums">
-          <button type="button" onClick={() => onNavigate(2)}>
+          <button type="button" onClick={() => navigate('/email')}>
             <b className="tactile-color-violet">248</b>
             <span>sent</span>
           </button>
-          <button type="button" onClick={() => onNavigate(2)}>
+          <button type="button" onClick={() => navigate('/email')}>
             <b className="tactile-color-blue">131</b>
             <span>opened</span>
           </button>
-          <button type="button" className="hot tc tactile-bg-green" onClick={() => onNavigate(2)}>
+          <button type="button" className="hot tc tactile-bg-green" onClick={() => navigate('/email')}>
             <b>27</b>
             <span>replied</span>
           </button>

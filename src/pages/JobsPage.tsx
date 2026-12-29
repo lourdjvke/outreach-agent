@@ -1,14 +1,12 @@
 import { useState } from 'react';
-import { JOBS_DATA, type JobFilter, type OutreachItem } from '../types/outreach';
+import { useOutreach } from '../context/OutreachContext';
+import { JOBS_DATA, type JobFilter } from '../types/outreach';
 import { buzz } from '../utils/geometry';
-
-interface JobsViewProps {
-  onOpenSheet: (source: HTMLElement, item: OutreachItem) => void;
-}
 
 const FILTERS: JobFilter[] = ['All', 'Applied', 'Interview'];
 
-export function JobsView({ onOpenSheet }: JobsViewProps) {
+export function JobsPage() {
+  const { openItemSheet } = useOutreach();
   const [filter, setFilter] = useState<JobFilter>('All');
 
   const visibleJobs = JOBS_DATA.filter(
@@ -40,7 +38,7 @@ export function JobsView({ onOpenSheet }: JobsViewProps) {
               key={job.id}
               type="button"
               className="oa-row"
-              onClick={(e) => onOpenSheet(e.currentTarget, job)}
+              onClick={(e) => openItemSheet(e.currentTarget, job)}
             >
               <span className="oa-dot ms" style={{ background: job.bg }}>
                 {job.icon}

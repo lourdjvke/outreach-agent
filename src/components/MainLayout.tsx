@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useOutreach, useScrollMemory } from '../context/OutreachContext';
 import { buzz } from '../utils/geometry';
 
@@ -34,6 +35,45 @@ export function MainLayout() {
   } = useOutreach();
 
   useScrollMemory();
+
+  const fullFabText = paused ? 'Resume agent' : 'Pause agent';
+  const [fabCollapsed, setFabCollapsed] = useState(false);
+  const [visibleChars, setVisibleChars] = useState(fullFabText.length);
+
+  // Detect scroll down vs back at top
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      setFabCollapsed((prev) => {
+        if (!prev && y > 24) return true;
+        if (prev && y <= 14) return false;
+        return prev;
+      });
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Reset full text length immediately when pause label flips while expanded
+  useEffect(() => {
+    if (!fabCollapsed) {
+      setVisibleChars(fullFabText.length);
+    }
+  }, [fullFabText, fabCollapsed]);
+
+  // Smoothly step characters out one-by-one when scrolling down, and back in at top
+  useEffect(() => {
+    const target = fabCollapsed ? 0 : fullFabText.length;
+    if (visibleChars === target) return;
+    const stepMs = fabCollapsed ? 22 : 24;
+    const timer = window.setTimeout(() => {
+      setVisibleChars((prev) =>
+        fabCollapsed ? Math.max(0, prev - 1) : Math.min(fullFabText.length, prev + 1)
+      );
+    }, stepMs);
+    return () => window.clearTimeout(timer);
+  }, [fabCollapsed, visibleChars, fullFabText.length]);
 
   const title = ROUTE_TITLES[location.pathname] ?? 'Today';
   const onSettings = location.pathname === '/settings';
@@ -84,11 +124,12 @@ export function MainLayout() {
       <button
         id="fab"
         type="button"
-        className="tc tactile-bg-coral"
+        aria-label={fullFabText}
+        className={`tc tactile-bg-coral ${fabCollapsed ? 'is-collapsed' : ''}`}
         onClick={togglePause}
       >
         <span className="ms">{paused ? 'play_arrow' : 'pause'}</span>
-        <span>{paused ? 'Resume' : 'Pause'} agent</span>
+        <span className="fab-label">{fullFabText.slice(0, visibleChars)}</span>
       </button>
 
       <nav className="oa-nav" aria-label="Sections">

@@ -2059,6 +2059,10 @@ textarea.oa-in:focus {
   margin: 0;
 }
 
+.wa-filter-group {
+  margin-bottom: 0;
+}
+
 .wa-cards-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

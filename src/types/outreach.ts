@@ -1,6 +1,6 @@
 export type ViewId = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type JobFilter = 'All' | 'Applied' | 'Interview';
+export type JobFilter = 'All' | 'Contacts' | 'Social';
 
 export interface OutreachItem {
   id: string;

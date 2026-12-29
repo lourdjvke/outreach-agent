@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
 import { formatAuthError } from '../lib/firebase';
 import { MORPH_SHAPES, buzz, polyClip, prefersReducedMotion } from '../utils/geometry';
@@ -8,7 +8,7 @@ type AuthMode = 'signup' | 'signin';
 
 export function OnboardingGeneratingPage() {
   const navigate = useNavigate();
-  const { user, onboarded, signInGoogle, signInEmail, signUpEmail } = useOutreach();
+  const { user, onboarded, acceptedLegal, setAcceptedLegal, signInGoogle, signInEmail, signUpEmail } = useOutreach();
 
   const [mode, setMode] = useState<AuthMode>('signup');
   const [email, setEmail] = useState('');
@@ -20,6 +20,7 @@ export function OnboardingGeneratingPage() {
 
   const genRef = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const legalRef = useRef<HTMLDivElement | null>(null);
 
   // If already signed in and hydrated, go straight to Today
   useEffect(() => {
@@ -69,9 +70,23 @@ export function OnboardingGeneratingPage() {
     buzz('detent');
   };
 
+  const shakeLegal = () => {
+    const el = legalRef.current;
+    if (!el) return;
+    el.classList.remove('nope');
+    void el.offsetWidth;
+    el.classList.add('nope');
+    buzz('detent');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!acceptedLegal) {
+      setError('Accept the Terms of Usage & Privacy Policy to continue.');
+      shakeLegal();
+      return;
+    }
     const cleanEmail = email.trim();
     if (!cleanEmail || !password) {
       setError('Enter both your email and password.');
@@ -97,6 +112,11 @@ export function OnboardingGeneratingPage() {
 
   const handleGoogle = async () => {
     setError(null);
+    if (!acceptedLegal) {
+      setError('Accept the Terms of Usage & Privacy Policy to continue.');
+      shakeLegal();
+      return;
+    }
     setGoogleBusy(true);
     try {
       await signInGoogle();
@@ -213,6 +233,32 @@ export function OnboardingGeneratingPage() {
               style={{ width: pwActive ? '100%' : '0%' }}
             />
           </div>
+        </div>
+
+        <div ref={legalRef} className="legal-consent-row">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={acceptedLegal}
+            aria-label="Agree to Terms of Usage and Privacy Policy"
+            className={`mark-hit ${acceptedLegal ? 'on' : ''}`}
+            onClick={() => {
+              const next = !acceptedLegal;
+              setAcceptedLegal(next);
+              if (next) setError(null);
+              buzz(next ? 'toggleOn' : 'detent');
+            }}
+          >
+            <i
+              className={`mark ${acceptedLegal ? 'tactile-bg-green' : ''}`}
+              style={acceptedLegal ? { clipPath: polyClip(4, 0.22) } : undefined}
+            />
+          </button>
+          <span className="legal-consent-text">
+            I agree to the{' '}
+            <Link to="/terms">Terms of Usage</Link> and{' '}
+            <Link to="/privacy">Privacy Policy</Link> (including email reply tracking).
+          </span>
         </div>
 
         {error && (

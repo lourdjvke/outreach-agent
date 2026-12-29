@@ -5,7 +5,9 @@ import { OutreachProvider, useOutreach } from './context/OutreachContext';
 import { DmsPage } from './pages/DmsPage';
 import { EmailPage } from './pages/EmailPage';
 import { JobsPage } from './pages/JobsPage';
+import { LegalPage } from './pages/LegalPage';
 import { OnboardingCvPage } from './pages/OnboardingCvPage';
+import { OnboardingDreamHirePage } from './pages/OnboardingDreamHirePage';
 import { OnboardingGeneratingPage } from './pages/OnboardingGeneratingPage';
 import { OnboardingGoalPage } from './pages/OnboardingGoalPage';
 import { OnboardingNichePage } from './pages/OnboardingNichePage';
@@ -60,10 +62,14 @@ export default function App() {
     <HashRouter>
       <OutreachProvider>
         <Routes>
+          <Route path="/terms" element={<LegalPage kind="terms" />} />
+          <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+
           <Route path="/onboarding" element={<OnboardingLayout />}>
             <Route index element={<OnboardingEntryRedirect />} />
             <Route path="goal" element={<OnboardingGoalPage />} />
             <Route path="niche" element={<OnboardingNichePage />} />
+            <Route path="dream-hire" element={<OnboardingDreamHirePage />} />
             <Route path="cv" element={<OnboardingCvPage />} />
             <Route path="generating" element={<OnboardingGeneratingPage />} />
           </Route>

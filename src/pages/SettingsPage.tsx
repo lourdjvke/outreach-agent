@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { TactileRange } from '../components/TactileRange';
 import { useOutreach } from '../context/OutreachContext';
 import { getGuideUrl, sendTestNotificationApi } from '../lib/workerApi';
@@ -25,6 +25,8 @@ export function SettingsPage() {
     updateSetting,
     saveAgentUrl,
     saveAccount,
+    dreamHireData,
+    saveDreamHireTags,
     instructions,
     searchConfig,
     saveInstructions,
@@ -37,10 +39,12 @@ export function SettingsPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  const [dreamHireDraft, setDreamHireDraft] = useState(dreamHireData.text || '');
+  const [newTagDraft, setNewTagDraft] = useState('');
+  const [dreamHireBtnLabel, setDreamHireBtnLabel] = useState('Save dream hire');
+
   const [explicitDraft, setExplicitDraft] = useState(instructions.explicitInstructions || '');
-  const [nonNegDraft, setNonNegDraft] = useState(
-    (instructions.nonNegotiables || []).join('\n')
-  );
+  const [nonNegDraft, setNonNegDraft] = useState((instructions.nonNegotiables || []).join('\n'));
   const [prefsDraft, setPrefsDraft] = useState((instructions.preferences || []).join('\n'));
   const [keywordsDraft, setKeywordsDraft] = useState((searchConfig.keywords || []).join(', '));
   const [locationsDraft, setLocationsDraft] = useState(
@@ -62,6 +66,10 @@ export function SettingsPage() {
   useEffect(() => {
     setGmailDraft(settings.gmail);
   }, [settings.gmail]);
+
+  useEffect(() => {
+    setDreamHireDraft(dreamHireData.text || '');
+  }, [dreamHireData.text]);
 
   useEffect(() => {
     setExplicitDraft(instructions.explicitInstructions || '');
@@ -116,6 +124,35 @@ export function SettingsPage() {
       buzz('detent');
       window.setTimeout(() => setAccountBtnLabel('Save account'), 2500);
     }
+  };
+
+  const handleSaveDreamHire = async () => {
+    try {
+      setDreamHireBtnLabel('Saving…');
+      await saveDreamHireTags({ text: dreamHireDraft.trim() });
+      setDreamHireBtnLabel('Saved');
+      buzz('toggleOn');
+      window.setTimeout(() => setDreamHireBtnLabel('Save dream hire'), 2000);
+    } catch {
+      setDreamHireBtnLabel('Couldn’t save');
+      buzz('detent');
+      window.setTimeout(() => setDreamHireBtnLabel('Save dream hire'), 2400);
+    }
+  };
+
+  const handleAddTag = async () => {
+    const clean = newTagDraft.trim();
+    if (!clean) return;
+    const nextTags = Array.from(new Set([...(dreamHireData.tags || []), clean]));
+    setNewTagDraft('');
+    buzz('toggleOn');
+    await saveDreamHireTags({ tags: nextTags }).catch(() => {});
+  };
+
+  const handleRemoveTag = async (tag: string) => {
+    const nextTags = (dreamHireData.tags || []).filter((t) => t !== tag);
+    buzz('detent');
+    await saveDreamHireTags({ tags: nextTags }).catch(() => {});
   };
 
   const handleSaveRules = async () => {
@@ -232,9 +269,74 @@ export function SettingsPage() {
           )}
         </div>
 
+        {/* Dream Hire & AI-Generated Tag Carousel */}
+        <div className="oa-card">
+          <h2 className="tactile-color-violet">Dream hire tags</h2>
+          <p>
+            Your agent checks these tags automatically. If none exist yet, it generates an extensive list on its next guide run.
+          </p>
+
+          {dreamHireData.tags.length > 0 ? (
+            <div className="tag-carousel" role="list" aria-label="Dream hire tags">
+              {dreamHireData.tags.map((tag) => (
+                <span key={tag} role="listitem" className="dh-tag-chip">
+                  <span>{tag}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${tag}`}
+                    onClick={() => void handleRemoveTag(tag)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="oa-empty-card" style={{ marginTop: 8 }}>
+              No tags generated yet — save your description below or let your agent fill them automatically.
+            </p>
+          )}
+
+          <div className="dh-add-row">
+            <input
+              type="text"
+              value={newTagDraft}
+              onChange={(e) => setNewTagDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleAddTag();
+                }
+              }}
+              placeholder="Add tag (e.g. Shopify expert)"
+            />
+            <button type="button" className="settings-signout-btn" onClick={() => void handleAddTag()}>
+              Add
+            </button>
+          </div>
+
+          <label className="field">
+            Dream hire description
+            <textarea
+              className="oa-textarea"
+              rows={2}
+              value={dreamHireDraft}
+              onChange={(e) => setDreamHireDraft(e.target.value)}
+              placeholder="Describe the ideal client, brand, or role"
+            />
+          </label>
+          <button
+            type="button"
+            className="cta tc tactile-bg-violet"
+            onClick={handleSaveDreamHire}
+          >
+            <span>{dreamHireBtnLabel}</span>
+          </button>
+        </div>
+
         <div className="oa-card">
           <h2 className="tactile-color-violet">Your agent guide</h2>
-          <p>Point your autonomous AI agent at this link so it loads your profile, rules, history, and tools.</p>
+          <p>Point your autonomous AI agent at this link so it loads your skill guide, dream-hire tags, rules, history, and tools.</p>
           <div className="guide-copy-box">
             <code>{guideUrl || 'Sign in to generate your guide link'}</code>
             <button
@@ -275,7 +377,7 @@ export function SettingsPage() {
         </div>
 
         <div className="oa-card">
-          <h2 className="tactile-color-coral">Instructions & rules</h2>
+          <h2 className="tactile-color-coral">Instructions &amp; rules</h2>
           <label className="field">
             Non-negotiables (one per line)
             <textarea
@@ -407,7 +509,7 @@ export function SettingsPage() {
             <label className="tog">
               <span>
                 <b>Send email</b>
-                <small>From your Gmail</small>
+                <small>Uses your saved Gmail via secure API</small>
               </span>
               <input
                 type="checkbox"
@@ -422,33 +524,49 @@ export function SettingsPage() {
             </label>
             <label className="tog">
               <span>
-                <b>Send DMs</b>
-                <small>Outbound messages</small>
+                <b>Log WhatsApp contacts</b>
+                <small>Save small-business leads with dedupe</small>
               </span>
               <input
                 type="checkbox"
                 role="switch"
-                checked={settings.sendDms}
+                checked={settings.logWhatsapp}
                 onChange={(e) => {
                   const next = e.target.checked;
                   buzz(next ? 'toggleOn' : 'detent');
-                  void updateSetting('sendDms', next);
+                  void updateSetting('logWhatsapp', next);
                 }}
               />
             </label>
             <label className="tog">
               <span>
-                <b>Apply to jobs</b>
-                <small>Using your CV</small>
+                <b>Log manual outreach</b>
+                <small>X, Facebook, Instagram &amp; LinkedIn posts</small>
               </span>
               <input
                 type="checkbox"
                 role="switch"
-                checked={settings.applyJobs}
+                checked={settings.logManualOutreach}
                 onChange={(e) => {
                   const next = e.target.checked;
                   buzz(next ? 'toggleOn' : 'detent');
-                  void updateSetting('applyJobs', next);
+                  void updateSetting('logManualOutreach', next);
+                }}
+              />
+            </label>
+            <label className="tog">
+              <span>
+                <b>Send notifications</b>
+                <small>Push alerts for replies &amp; duplicates</small>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={settings.sendNotifications}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  buzz(next ? 'toggleOn' : 'detent');
+                  void updateSetting('sendNotifications', next);
                 }}
               />
             </label>
@@ -477,7 +595,7 @@ export function SettingsPage() {
             <label className="tog">
               <span>
                 <b>Enforce limits</b>
-                <small>Stop at the daily limit</small>
+                <small>Hard stop when on; soft warning when off</small>
               </span>
               <input
                 type="checkbox"
@@ -519,7 +637,6 @@ export function SettingsPage() {
             max={100}
             step={5}
             value={settings.dailyLimit}
-            disabled={!settings.enforceLimits}
             color="#7c3aed"
             ariaLabel="Daily send limit"
             onChange={(val) => void updateSetting('dailyLimit', val, { debounce: true })}
@@ -558,6 +675,12 @@ export function SettingsPage() {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="settings-legal-links">
+          <Link to="/terms">Terms of Usage</Link>
+          <span>·</span>
+          <Link to="/privacy">Privacy Policy</Link>
         </div>
       </div>
     </section>

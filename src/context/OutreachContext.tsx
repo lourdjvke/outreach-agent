@@ -23,6 +23,7 @@ import {
   googleProvider,
   loadUserNode,
   rtdb,
+  saveUserDreamHire,
   saveUserOnboarding,
   saveUserPaused,
   saveUserProfileMeta,
@@ -35,12 +36,14 @@ import {
   createEmptyStats,
   fetchDashboard,
   resolveAlertApi,
+  saveDreamHireTagsApi,
   saveInstructionsApi,
   saveSearchConfigApi,
   updateWhatsAppAttendedApi,
   type AgentInstructions,
   type AgentStats,
   type AgentStatusData,
+  type DreamHireData,
   type LiveAlertRecord,
   type LiveContactRecord,
   type LiveDmRecord,
@@ -59,7 +62,9 @@ interface LocalOnboardingDraft {
   goal: string;
   selectedNiches: string[];
   ownNiche: string;
+  dreamHire: string;
   about: string;
+  acceptedLegal?: boolean;
   uploadedFileName?: string | null;
   uploadedFileExt?: string | null;
   readyForAuth?: boolean;
@@ -82,6 +87,10 @@ interface OutreachContextValue {
   setSelectedNiches: React.Dispatch<React.SetStateAction<string[]>>;
   ownNiche: string;
   setOwnNiche: (v: string) => void;
+  dreamHire: string;
+  setDreamHire: (v: string) => void;
+  acceptedLegal: boolean;
+  setAcceptedLegal: (v: boolean) => void;
   about: string;
   setAbout: (v: string) => void;
   allPicks: () => string[];
@@ -100,7 +109,11 @@ interface OutreachContextValue {
   toggleTask: (index: number) => void;
   fallbackItem: OutreachItem | null;
   setFallbackItem: (item: OutreachItem | null) => void;
-  openItemSheet: (source: HTMLElement, item: OutreachItem) => void;
+  openItemSheet: (
+    source: HTMLElement,
+    item: OutreachItem,
+    action?: { label: string; href: string }
+  ) => void;
   // Settings persisted to Firebase Realtime Database
   settings: StoredSettings;
   settingsSaving: boolean;
@@ -115,6 +128,7 @@ interface OutreachContextValue {
   // Live Worker + RTDB data (zero mock data)
   agentStatus: AgentStatusData;
   agentStats: AgentStats;
+  dreamHireData: DreamHireData;
   opportunities: LiveOpportunity[];
   emails: LiveEmailRecord[];
   whatsappLeads: LiveWhatsAppLead[];
@@ -129,6 +143,7 @@ interface OutreachContextValue {
   refreshDashboard: () => Promise<void>;
   saveInstructions: (payload: Partial<AgentInstructions>) => Promise<void>;
   saveSearchConfig: (payload: Partial<SearchConfig>) => Promise<void>;
+  saveDreamHireTags: (payload: { text?: string; tags?: string[] }) => Promise<void>;
   toggleWhatsAppAttended: (leadId: string, attended: boolean) => Promise<void>;
   resolveAlert: (alertId: string, resolved: boolean) => Promise<void>;
   // Scroll / nav memory
@@ -142,20 +157,38 @@ function readLocalDraft(): LocalOnboardingDraft {
   try {
     const raw = window.localStorage.getItem(LS_KEY);
     if (!raw) {
-      return { goal: '', selectedNiches: [], ownNiche: '', about: '', readyForAuth: false };
+      return {
+        goal: '',
+        selectedNiches: [],
+        ownNiche: '',
+        dreamHire: '',
+        about: '',
+        acceptedLegal: false,
+        readyForAuth: false,
+      };
     }
     const parsed = JSON.parse(raw) as Partial<LocalOnboardingDraft>;
     return {
       goal: typeof parsed.goal === 'string' ? parsed.goal : '',
       selectedNiches: Array.isArray(parsed.selectedNiches) ? parsed.selectedNiches : [],
       ownNiche: typeof parsed.ownNiche === 'string' ? parsed.ownNiche : '',
+      dreamHire: typeof parsed.dreamHire === 'string' ? parsed.dreamHire : '',
       about: typeof parsed.about === 'string' ? parsed.about : '',
+      acceptedLegal: Boolean(parsed.acceptedLegal),
       uploadedFileName: parsed.uploadedFileName ?? null,
       uploadedFileExt: parsed.uploadedFileExt ?? null,
       readyForAuth: Boolean(parsed.readyForAuth),
     };
   } catch {
-    return { goal: '', selectedNiches: [], ownNiche: '', about: '', readyForAuth: false };
+    return {
+      goal: '',
+      selectedNiches: [],
+      ownNiche: '',
+      dreamHire: '',
+      about: '',
+      acceptedLegal: false,
+      readyForAuth: false,
+    };
   }
 }
 
@@ -280,6 +313,8 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     initialDraft.selectedNiches
   );
   const [ownNiche, setOwnNiche] = useState(initialDraft.ownNiche);
+  const [dreamHire, setDreamHire] = useState(initialDraft.dreamHire);
+  const [acceptedLegal, setAcceptedLegal] = useState(Boolean(initialDraft.acceptedLegal));
   const [about, setAbout] = useState(initialDraft.about);
   const [readyForAuth, setReadyForAuth] = useState(Boolean(initialDraft.readyForAuth));
   const [pendingUpload, setPendingUpload] = useState<PendingUpload>({
@@ -310,6 +345,11 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     updatedAt: 0,
   });
   const [agentStats, setAgentStats] = useState<AgentStats>(() => createEmptyStats());
+  const [dreamHireData, setDreamHireData] = useState<DreamHireData>({
+    text: initialDraft.dreamHire || '',
+    tags: [],
+    hasTags: false,
+  });
   const [opportunities, setOpportunities] = useState<LiveOpportunity[]>([]);
   const [emails, setEmails] = useState<LiveEmailRecord[]>([]);
   const [whatsappLeads, setWhatsappLeads] = useState<LiveWhatsAppLead[]>([]);
@@ -342,7 +382,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     goal,
     selectedNiches,
     ownNiche,
+    dreamHire,
     about,
+    acceptedLegal,
     pendingUpload,
     readyForAuth,
   });
@@ -352,11 +394,13 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       goal,
       selectedNiches,
       ownNiche,
+      dreamHire,
       about,
+      acceptedLegal,
       pendingUpload,
       readyForAuth,
     };
-  }, [goal, selectedNiches, ownNiche, about, pendingUpload, readyForAuth]);
+  }, [goal, selectedNiches, ownNiche, dreamHire, about, acceptedLegal, pendingUpload, readyForAuth]);
 
   // Persist onboarding progress to localStorage
   useEffect(() => {
@@ -365,14 +409,16 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       goal,
       selectedNiches,
       ownNiche,
+      dreamHire,
       about,
+      acceptedLegal,
       uploadedFileName: file?.name ?? initialDraft.uploadedFileName ?? null,
       uploadedFileExt: file
         ? (file.name.split('.').pop() || 'PDF').toUpperCase()
         : initialDraft.uploadedFileExt ?? null,
       readyForAuth,
     });
-  }, [goal, selectedNiches, ownNiche, about, pendingUpload, readyForAuth]);
+  }, [goal, selectedNiches, ownNiche, dreamHire, about, acceptedLegal, pendingUpload, readyForAuth]);
 
   useEffect(() => {
     document.body.classList.toggle('paused', paused);
@@ -403,6 +449,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         setGoal(activeOnboarding.goal || '');
         setSelectedNiches(activeOnboarding.selectedNiches || []);
         setOwnNiche(activeOnboarding.ownNiche || '');
+        setDreamHire(activeOnboarding.dreamHire || snapshot.dreamHire?.text || '');
         setAbout(activeOnboarding.about || '');
         setReadyForAuth(true);
       } else {
@@ -413,7 +460,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
             ? memDraft.selectedNiches
             : localDraft.selectedNiches,
           ownNiche: memDraft.ownNiche || localDraft.ownNiche,
+          dreamHire: memDraft.dreamHire || localDraft.dreamHire,
           about: memDraft.about || localDraft.about,
+          acceptedLegalAt: memDraft.acceptedLegal ? Date.now() : undefined,
           uploadedFileName: file?.name ?? localDraft.uploadedFileName ?? null,
           uploadedFileExt: file
             ? (file.name.split('.').pop() || 'PDF').toUpperCase()
@@ -422,6 +471,22 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         if (activeOnboarding.goal || activeOnboarding.selectedNiches.length || activeOnboarding.ownNiche) {
           await saveUserOnboarding(uid, activeOnboarding);
         }
+        if (activeOnboarding.dreamHire) {
+          await saveUserDreamHire(uid, {
+            text: activeOnboarding.dreamHire,
+            tags: snapshot?.dreamHire?.tags || [],
+          }).catch(() => {});
+        }
+      }
+
+      if (snapshot?.dreamHire) {
+        setDreamHireData({
+          text: snapshot.dreamHire.text || activeOnboarding.dreamHire || '',
+          tags: Array.isArray(snapshot.dreamHire.tags) ? snapshot.dreamHire.tags : [],
+          hasTags: Array.isArray(snapshot.dreamHire.tags) && snapshot.dreamHire.tags.length > 0,
+          tagsGeneratedAt: snapshot.dreamHire.tagsGeneratedAt,
+          updatedAt: snapshot.dreamHire.updatedAt,
+        });
       }
 
       setCv(buildCvFromData(activeOnboarding, memDraft.pendingUpload.file));
@@ -483,6 +548,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         if (data?.ok) {
           setAgentStatus(data.status);
           setAgentStats(data.stats);
+          if (data.dreamHire) setDreamHireData(data.dreamHire);
           setOpportunities(Array.isArray(data.opportunities) ? data.opportunities : []);
           setEmails(Array.isArray(data.emails) ? data.emails : []);
           setWhatsappLeads(Array.isArray(data.whatsapp) ? data.whatsapp : []);
@@ -700,17 +766,30 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const openItemSheet = (source: HTMLElement, item: OutreachItem) => {
+  const openItemSheet = (
+    source: HTMLElement,
+    item: OutreachItem,
+    action?: { label: string; href: string }
+  ) => {
     buzz('swooshUp');
+    const actionHtml =
+      action && /^https?:|^mailto:/i.test(action.href)
+        ? `<a class="cta tc tactile-bg-violet" style="text-decoration:none;margin-top:4px;" target="_blank" rel="noopener noreferrer" href="${escapeHtml(
+            action.href
+          )}"><span>${escapeHtml(action.label)}</span></a>`
+        : '';
     const html = `<div class="sheet"><h2>${escapeHtml(item.title)}</h2><small>${escapeHtml(
       item.meta
-    )}</small><p>${escapeHtml(item.detail)}</p></div>`;
+    )}</small><p>${escapeHtml(item.detail)}</p>${actionHtml}</div>`;
     try {
       if (window.TactileGlass?.sheet?.open) {
         window.TactileGlass.sheet.open(source, html, {
           surface: 'frosted',
           grab: true,
         });
+        window.setTimeout(() => {
+          window.TactileGlass?.hydrateTactileColors?.(document);
+        }, 30);
         return;
       }
     } catch {
@@ -767,6 +846,16 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     [user, refreshDashboardForUid]
   );
 
+  const saveDreamHireTags = useCallback(
+    async (payload: { text?: string; tags?: string[] }) => {
+      if (!user) return;
+      const saved = await saveDreamHireTagsApi(user.uid, payload, settingsRef.current.agentUrl);
+      setDreamHireData(saved);
+      if (payload.text !== undefined) setDreamHire(payload.text);
+    },
+    [user]
+  );
+
   return (
     <OutreachContext.Provider
       value={{
@@ -781,6 +870,10 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         setSelectedNiches,
         ownNiche,
         setOwnNiche,
+        dreamHire,
+        setDreamHire,
+        acceptedLegal,
+        setAcceptedLegal,
         about,
         setAbout,
         allPicks,
@@ -806,6 +899,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         saveAccount,
         agentStatus,
         agentStats,
+        dreamHireData,
         opportunities,
         emails,
         whatsappLeads,
@@ -820,6 +914,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         refreshDashboard,
         saveInstructions,
         saveSearchConfig,
+        saveDreamHireTags,
         toggleWhatsAppAttended,
         resolveAlert,
         lastAppPath,

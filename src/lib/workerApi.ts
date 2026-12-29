@@ -51,12 +51,17 @@ export interface LiveOpportunity {
   id: string;
   title: string;
   company?: string;
+  type?: string;
+  socialType?: string;
+  postUrl?: string;
   url?: string;
   snippet?: string;
   source?: string;
   location?: string;
   channel?: string;
   status?: string;
+  contactEmail?: string;
+  contactPhone?: string;
   evaluated?: boolean;
   fitScore?: number | null;
   evaluationDecision?: string;
@@ -66,6 +71,14 @@ export interface LiveOpportunity {
   appliedAt?: number;
 }
 
+export interface DreamHireData {
+  text: string;
+  tags: string[];
+  hasTags: boolean;
+  tagsGeneratedAt?: number;
+  updatedAt?: number;
+}
+
 export interface LiveEmailRecord {
   id: string;
   to: string;
@@ -73,11 +86,14 @@ export interface LiveEmailRecord {
   company?: string;
   subject: string;
   bodyPreview?: string;
+  replyPreview?: string;
+  gmailUrl?: string;
   status?: string;
   opened?: boolean;
   replied?: boolean;
   priorTouchCount?: number;
   sentAt?: number;
+  repliedAt?: number;
   submittedAt?: number;
   createdAt?: number;
   note?: string;
@@ -89,6 +105,8 @@ export interface LiveWhatsAppLead {
   phone?: string;
   category?: string;
   message: string;
+  sourcePlatform?: string;
+  sourceUrl?: string;
   attended?: boolean;
   attendedAt?: number;
   handoffNote?: string;
@@ -112,7 +130,11 @@ export interface LiveAlertRecord {
   type?: string;
   severity?: string;
   title: string;
+  subject?: string;
   detail?: string;
+  fromEmail?: string;
+  emailId?: string;
+  gmailUrl?: string;
   route?: string;
   phone?: string;
   resolved?: boolean;
@@ -159,6 +181,7 @@ export interface DashboardPayload {
   paused: boolean;
   status: AgentStatusData;
   stats: AgentStats;
+  dreamHire?: DreamHireData;
   opportunities: LiveOpportunity[];
   emails: LiveEmailRecord[];
   whatsapp: LiveWhatsAppLead[];
@@ -283,6 +306,28 @@ export async function resolveAlertApi(
   if (!res.ok) {
     throw new Error(`Failed to update alert (${res.status})`);
   }
+}
+
+export async function saveDreamHireTagsApi(
+  uid: string,
+  payload: { text?: string; tags?: string[] },
+  customAgentUrl?: string
+): Promise<DreamHireData> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/dream-hire/tags`, {
+    method: 'PUT',
+    headers: await authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    dreamHire?: DreamHireData;
+    error?: string;
+  };
+  if (!res.ok || !data.dreamHire) {
+    throw new Error(data.error || `Failed to save dream hire tags (${res.status})`);
+  }
+  return data.dreamHire;
 }
 
 export async function sendTestNotificationApi(

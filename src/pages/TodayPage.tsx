@@ -17,6 +17,13 @@ function formatRelativeTime(ts: number): string {
   return `Last active ${days}d ago`;
 }
 
+function gmailSearchHref(subject = '', fromEmail = ''): string {
+  const q = [fromEmail ? `from:${fromEmail}` : '', subject].filter(Boolean).join(' ').trim();
+  return q
+    ? `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(q)}`
+    : 'https://mail.google.com/mail/u/0/#inbox';
+}
+
 export function TodayPage() {
   const navigate = useNavigate();
   const {
@@ -25,13 +32,13 @@ export function TodayPage() {
     agentStatus,
     agentStats,
     opportunities,
+    emails,
     whatsappLeads,
     alerts,
     resolveAlert,
     openItemSheet,
   } = useOutreach();
 
-  // CV accordion closed by default; Status is the primary expanded focus
   const [cvOpen, setCvOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(true);
   const [windowKey, setWindowKey] = useState<StatsWindow>('lifetime');
@@ -43,7 +50,6 @@ export function TodayPage() {
 
   const trackRef = useRef<HTMLDivElement | null>(null);
 
-  // Morph blob slowly only when actively running
   useEffect(() => {
     if (paused || agentStatus.state !== 'running') return;
     const id = window.setInterval(() => {
@@ -113,21 +119,21 @@ export function TodayPage() {
   const bucket = agentStats[windowKey];
   const hideMd = cv?.hideMd ?? false;
 
-  const openAlerts = alerts.filter((a) => !a.resolved);
+  // Generated straight from live logs & records:
+  // 1. Email replies jump straight to action (with subject + preview + Open Gmail app)
+  const openReplyAlerts = alerts.filter((a) => !a.resolved && a.type === 'email_reply');
+  const otherOpenAlerts = alerts.filter((a) => !a.resolved && a.type !== 'email_reply');
+  const repliedWithoutAlert = emails.filter(
+    (em) => em.replied && !openReplyAlerts.some((a) => a.emailId === em.id)
+  );
   const unattendedWa = whatsappLeads.filter((l) => !l.attended);
+  const socialCount = opportunities.filter((o) => o.type === 'social' || Boolean(o.socialType)).length;
 
-  const oppMatchCount = opportunities.length;
-  const oppSubtitle =
-    oppMatchCount > 0
-      ? `${agentStats.lifetime.applicationsSubmitted} applied · ${agentStats.lifetime.opportunitiesEvaluated} evaluated`
-      : 'Waiting for agent discovery';
-
-  const waSubtitle =
-    unattendedWa.length > 0
-      ? `${unattendedWa.length} waiting for handoff`
-      : whatsappLeads.length > 0
-      ? 'All logged leads attended'
-      : 'No leads logged yet';
+  const hasAttention =
+    openReplyAlerts.length > 0 ||
+    repliedWithoutAlert.length > 0 ||
+    unattendedWa.length > 0 ||
+    otherOpenAlerts.length > 0;
 
   return (
     <section className="oa-view is-two-col" aria-label="Today">
@@ -234,7 +240,7 @@ export function TodayPage() {
           </div>
         </div>
 
-        {/* 2. Status Hero + real stats (shrinks to 1-line bar when CV is open) */}
+        {/* 2. Status Hero + real stats */}
         {!isStatusExpanded ? (
           <button
             type="button"
@@ -333,23 +339,132 @@ export function TodayPage() {
       </div>
 
       <div className="oa-col">
-        {/* 3. Flat "Needs your attention" directly in the pure white body */}
+        {/* 3. Flat "Needs your attention" generated directly from real logs */}
         <div className="attention-flat">
           <h2>Needs your attention</h2>
-          {openAlerts.length === 0 && unattendedWa.length === 0 ? (
+          {!hasAttention ? (
             <p className="oa-empty-flat">
-              You’re all caught up. Alerts, duplicate WhatsApp warnings, and pending replies show up here automatically.
+              You’re all caught up. Email replies, batched WhatsApp outreaches, and duplicate warnings appear here straight from your agent logs.
             </p>
           ) : (
             <div className="attention-list">
-              {openAlerts.map((alert) => (
+              {/* Priority: Email reply alerts jump straight to action */}
+              {openReplyAlerts.map((alert) => {
+                const subj = alert.subject || alert.title.replace(/^Reply:\s*/i, '');
+                const gmailHref = alert.gmailUrl || gmailSearchHref(subj, alert.fromEmail || '');
+                return (
+                  <div key={alert.id} className="task-flat-row">
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={false}
+                      aria-label={`Mark reply "${subj}" handled`}
+                      className="mark-hit"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        buzz('toggleOn');
+                        void resolveAlert(alert.id, true);
+                      }}
+                    >
+                      <i className="mark" />
+                    </button>
+                    <button
+                      type="button"
+                      className="task-text-btn"
+                      onClick={(e) =>
+                        openItemSheet(
+                          e.currentTarget,
+                          {
+                            id: `reply-${alert.id}`,
+                            icon: 'mark_email_unread',
+                            title: `Reply: ${subj}`,
+                            meta: alert.fromEmail || 'Incoming email reply',
+                            bg: '#a9ecd4',
+                            detail: alert.detail || 'Open Gmail to view and respond to this reply.',
+                          },
+                          { label: 'Open Gmail app', href: gmailHref }
+                        )
+                      }
+                    >
+                      <u>Reply: {subj}</u>
+                    </button>
+                  </div>
+                );
+              })}
+
+              {repliedWithoutAlert.slice(0, 3).map((em) => {
+                const gmailHref = em.gmailUrl || gmailSearchHref(em.subject, em.to);
+                return (
+                  <div key={`em-reply-${em.id}`} className="task-flat-row">
+                    <button
+                      type="button"
+                      aria-label={`Open reply "${em.subject}"`}
+                      className="mark-hit"
+                      onClick={() => navigate('/email')}
+                    >
+                      <i className="mark" />
+                    </button>
+                    <button
+                      type="button"
+                      className="task-text-btn"
+                      onClick={(e) =>
+                        openItemSheet(
+                          e.currentTarget,
+                          {
+                            id: `em-reply-${em.id}`,
+                            icon: 'mark_email_unread',
+                            title: `Reply: ${em.subject}`,
+                            meta: em.recipientName || em.to,
+                            bg: '#a9ecd4',
+                            detail:
+                              em.replyPreview ||
+                              em.bodyPreview ||
+                              'Open Gmail to view and respond to this thread.',
+                          },
+                          { label: 'Open Gmail app', href: gmailHref }
+                        )
+                      }
+                    >
+                      <u>Reply: {em.subject}</u>
+                    </button>
+                  </div>
+                );
+              })}
+
+              {/* Batched WhatsApp outreach generated from unattended leads count */}
+              {unattendedWa.length > 0 && (
+                <div className="task-flat-row">
+                  <button
+                    type="button"
+                    aria-label="Open WhatsApp outreaches"
+                    className="mark-hit"
+                    onClick={() => navigate('/whatsapp')}
+                  >
+                    <i className="mark" />
+                  </button>
+                  <button
+                    type="button"
+                    className="task-text-btn"
+                    onClick={() => navigate('/whatsapp')}
+                  >
+                    <u>
+                      {unattendedWa.length === 1
+                        ? 'Send 1 WhatsApp outreach'
+                        : `Send ${unattendedWa.length} WhatsApp outreaches`}
+                    </u>
+                  </button>
+                </div>
+              )}
+
+              {/* Duplicate WhatsApp warnings & other alerts */}
+              {otherOpenAlerts.map((alert) => (
                 <div key={alert.id} className="task-flat-row">
                   <button
                     type="button"
                     role="checkbox"
-                    aria-checked={Boolean(alert.resolved)}
+                    aria-checked={false}
                     aria-label={`Resolve alert "${alert.title}"`}
-                    className={`mark-hit ${alert.resolved ? 'on' : ''}`}
+                    className="mark-hit"
                     onClick={(e) => {
                       e.stopPropagation();
                       buzz('toggleOn');
@@ -379,31 +494,11 @@ export function TodayPage() {
                   </button>
                 </div>
               ))}
-
-              {unattendedWa.slice(0, 4).map((lead) => (
-                <div key={`wa-${lead.id}`} className="task-flat-row">
-                  <button
-                    type="button"
-                    aria-label={`Open ${lead.name} in WhatsApp`}
-                    className="mark-hit"
-                    onClick={() => navigate('/whatsapp')}
-                  >
-                    <i className="mark" />
-                  </button>
-                  <button
-                    type="button"
-                    className="task-text-btn"
-                    onClick={() => navigate('/whatsapp')}
-                  >
-                    <u>Send WhatsApp draft to {lead.name}</u>
-                  </button>
-                </div>
-              ))}
             </div>
           )}
         </div>
 
-        {/* 4. Opportunities stays with its own card look */}
+        {/* 4. Opportunities card */}
         <div className="oa-card">
           <h2 className="tactile-color-coral">Opportunities</h2>
           {cv?.niche && <p style={{ marginBottom: 10 }}>Focused on {cv.niche}</p>}
@@ -414,12 +509,10 @@ export function TodayPage() {
               onClick={() => navigate('/jobs')}
             >
               <span>
-                <b>
-                  {oppMatchCount === 1
-                    ? '1 opportunity found'
-                    : `${oppMatchCount} opportunities found`}
-                </b>
-                <small>{oppSubtitle}</small>
+                <b>Contacts &amp; social</b>
+                <small>
+                  {emails.length + whatsappLeads.length} contactable · {socialCount} social posts
+                </small>
               </span>
               <span className="ms">chevron_right</span>
             </button>
@@ -431,10 +524,16 @@ export function TodayPage() {
               <span>
                 <b>
                   {whatsappLeads.length === 1
-                    ? '1 business contact'
-                    : `${whatsappLeads.length} business contacts`}
+                    ? '1 WhatsApp contact'
+                    : `${whatsappLeads.length} WhatsApp contacts`}
                 </b>
-                <small>{waSubtitle}</small>
+                <small>
+                  {unattendedWa.length > 0
+                    ? `${unattendedWa.length} waiting for outreach`
+                    : whatsappLeads.length > 0
+                    ? 'All logged leads attended'
+                    : 'No leads logged yet'}
+                </small>
               </span>
               <span className="ms">chevron_right</span>
             </button>
@@ -444,7 +543,7 @@ export function TodayPage() {
               <b>{bucket.opportunitiesDiscovered}</b> found
             </span>
             <span>
-              <b>{bucket.applicationsSubmitted}</b> applied
+              <b>{bucket.whatsappLogged}</b> WA logged
             </span>
             <span>
               <b>{bucket.whatsappAttended}</b> WA attended

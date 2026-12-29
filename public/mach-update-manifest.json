@@ -1,9 +1,9 @@
 {
   "projectSlug": "outreach-agent",
-  "version": "1.1.0",
-  "versionCode": 2,
+  "version": "1.2.0",
+  "versionCode": 3,
   "entry": "index.html",
   "hostUrl": "https://outreach-agent.getmach.cloud",
   "keepNativeBridges": true,
-  "updatedAt": "2026-12-29T02:13:00.000Z"
+  "updatedAt": "2026-12-29T02:26:00.000Z"
 }

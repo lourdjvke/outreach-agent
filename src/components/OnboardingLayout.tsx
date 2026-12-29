@@ -5,8 +5,9 @@ import { OnboardingProgress } from './OnboardingProgress';
 
 const STEP_PROGRESS: Record<string, number> = {
   '/onboarding/goal': 0.1,
-  '/onboarding/niche': 0.38,
-  '/onboarding/cv': 0.68,
+  '/onboarding/niche': 0.34,
+  '/onboarding/dream-hire': 0.56,
+  '/onboarding/cv': 0.78,
   '/onboarding/generating': 1,
 };
 

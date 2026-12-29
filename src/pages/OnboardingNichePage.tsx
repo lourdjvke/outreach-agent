@@ -56,7 +56,7 @@ export function OnboardingNichePage() {
     setExiting(true);
     const delay = prefersReducedMotion() ? 0 : 380;
     window.setTimeout(() => {
-      navigate('/onboarding/cv');
+      navigate('/onboarding/dream-hire');
     }, delay);
   };
 

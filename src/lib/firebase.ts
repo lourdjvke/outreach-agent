@@ -37,9 +37,11 @@ export interface StoredOnboarding {
   goal: string;
   selectedNiches: string[];
   ownNiche: string;
+  dreamHire?: string;
   about: string;
   uploadedFileName?: string | null;
   uploadedFileExt?: string | null;
+  acceptedLegalAt?: number;
   completedAt?: number;
 }
 
@@ -51,6 +53,9 @@ export interface StoredSettings {
   sendEmail: boolean;
   sendDms: boolean;
   applyJobs: boolean;
+  sendNotifications: boolean;
+  logManualOutreach: boolean;
+  logWhatsapp: boolean;
   askBefore: boolean;
   enforceLimits: boolean;
   saveDrafts: boolean;
@@ -59,8 +64,16 @@ export interface StoredSettings {
   updatedAt?: number;
 }
 
+export interface StoredDreamHire {
+  text: string;
+  tags: string[];
+  tagsGeneratedAt?: number;
+  updatedAt?: number;
+}
+
 export interface StoredUserSnapshot {
   onboarding?: StoredOnboarding;
+  dreamHire?: StoredDreamHire;
   settings?: Partial<StoredSettings>;
   tasks?: boolean[];
   paused?: boolean;
@@ -74,6 +87,9 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   sendEmail: true,
   sendDms: true,
   applyJobs: true,
+  sendNotifications: true,
+  logManualOutreach: true,
+  logWhatsapp: true,
   askBefore: true,
   enforceLimits: true,
   saveDrafts: true,
@@ -124,6 +140,16 @@ export async function saveUserTasks(uid: string, tasks: boolean[]): Promise<void
 
 export async function saveUserPaused(uid: string, paused: boolean): Promise<void> {
   await set(ref(rtdb, `users/${uid}/paused`), paused);
+}
+
+export async function saveUserDreamHire(
+  uid: string,
+  patch: Partial<StoredDreamHire>
+): Promise<void> {
+  await update(ref(rtdb, `users/${uid}/dreamHire`), {
+    ...patch,
+    updatedAt: Date.now(),
+  });
 }
 
 export function formatAuthError(err: unknown): string {

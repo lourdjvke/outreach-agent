@@ -6,7 +6,7 @@ import { buzz } from '../utils/geometry';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Today',
-  '/jobs': 'Jobs',
+  '/jobs': 'Contacts & Social',
   '/email': 'Email',
   '/dms': 'DMs',
   '/whatsapp': 'WhatsApp',
@@ -15,7 +15,7 @@ const ROUTE_TITLES: Record<string, string> = {
 
 const NAV_ROUTES = [
   { to: '/', label: 'Today', icon: 'home', end: true },
-  { to: '/jobs', label: 'Jobs', icon: 'work', end: false },
+  { to: '/jobs', label: 'Outreach', icon: 'hub', end: false },
   { to: '/email', label: 'Email', icon: 'mail', end: false },
   { to: '/dms', label: 'DMs', icon: 'forum', end: false },
   { to: '/whatsapp', label: 'WhatsApp', icon: 'chat', end: false },

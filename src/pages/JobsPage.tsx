@@ -97,7 +97,7 @@ export function JobsPage() {
         kind: 'email' as const,
         title: em.subject || em.recipientName || em.to,
         meta: `${em.recipientName || em.to} · Email · ${statusLabel}`,
-        detail: `${em.subject}\n\n${em.replyPreview || em.bodyPreview || em.to}`,
+        detail: `${em.subject}\n\n${em.replyText || em.replyPreview || em.bodyText || em.bodyPreview || em.to}`,
         href:
           em.gmailUrl ||
           `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(em.subject || em.to)}`,

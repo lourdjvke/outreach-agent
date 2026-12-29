@@ -36,6 +36,7 @@ import {
   createEmptyStats,
   fetchAccountApi,
   fetchDashboard,
+  flushQueuedEmailsApi,
   resolveAlertApi,
   saveAccountApi,
   saveDreamHireTagsApi,
@@ -149,6 +150,7 @@ interface OutreachContextValue {
   saveDreamHireTags: (payload: { text?: string; tags?: string[] }) => Promise<void>;
   toggleWhatsAppAttended: (leadId: string, attended: boolean) => Promise<void>;
   resolveAlert: (alertId: string, resolved: boolean) => Promise<void>;
+  flushQueuedEmails: () => Promise<{ attempted: number; sentCount: number; failedCount: number; lastError?: string }>;
   // Scroll / nav memory
   lastAppPath: string;
   setLastAppPath: (path: string) => void;
@@ -581,7 +583,8 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
           setSettings((prev) => ({
             ...prev,
             gmail: acct.gmail || prev.gmail,
-            hasAppPassword: acct.hasAppPassword || prev.hasAppPassword,
+            hasAppPassword: acct.hasAppPassword,
+            needsAppPasswordReentry: Boolean(acct.needsAppPasswordReentry),
             appPasswordHint: acct.appPasswordHint || prev.appPasswordHint,
             appPasswordLength: acct.appPasswordLength ?? prev.appPasswordLength,
             appPasswordUpdatedAt: acct.appPasswordUpdatedAt ?? prev.appPasswordUpdatedAt,
@@ -764,11 +767,15 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
           ...(trimmedPw.length > 0 || workerRes.hasAppPassword
             ? {
                 hasAppPassword: true,
+                needsAppPasswordReentry: false,
                 appPasswordHint: workerRes.appPasswordHint || trimmedPw.slice(-4),
                 appPasswordLength: workerRes.appPasswordLength || trimmedPw.length,
                 appPasswordUpdatedAt: workerRes.appPasswordUpdatedAt || Date.now(),
               }
-            : {}),
+            : {
+                hasAppPassword: false,
+                needsAppPasswordReentry: Boolean(workerRes.needsAppPasswordReentry),
+              }),
         };
         setSettings((prev) => ({ ...prev, ...patch }));
         await saveUserSettingsPatch(user.uid, patch);
@@ -901,6 +908,15 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     [user]
   );
 
+  const flushQueuedEmails = useCallback(async () => {
+    if (!user) {
+      return { attempted: 0, sentCount: 0, failedCount: 0 };
+    }
+    const result = await flushQueuedEmailsApi(user.uid, settingsRef.current.agentUrl);
+    await refreshDashboardForUid(user.uid);
+    return result;
+  }, [user, refreshDashboardForUid]);
+
   return (
     <OutreachContext.Provider
       value={{
@@ -962,6 +978,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         saveDreamHireTags,
         toggleWhatsAppAttended,
         resolveAlert,
+        flushQueuedEmails,
         lastAppPath,
         setLastAppPath,
       }}

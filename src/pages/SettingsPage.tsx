@@ -468,31 +468,41 @@ export function SettingsPage() {
           <label className="field">
             <span className="field-label-row">
               <span>Google app password</span>
-              {settings.hasAppPassword && (
+              {settings.hasAppPassword ? (
                 <span className="field-saved-cue is-green">
                   Saved · •••• {settings.appPasswordHint || '••••'}
                 </span>
-              )}
+              ) : settings.needsAppPasswordReentry ? (
+                <span className="field-saved-cue is-warn">
+                  Re-enter once · •••• {settings.appPasswordHint || '••••'}
+                </span>
+              ) : null}
             </span>
             <input
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
-              className={settings.hasAppPassword && !password ? 'is-saved-secret' : ''}
+              className={(settings.hasAppPassword || settings.needsAppPasswordReentry) && !password ? 'is-saved-secret' : ''}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={
                 settings.hasAppPassword
                   ? `Saved · •••• •••• •••• ${settings.appPasswordHint || '••••'}`
+                  : settings.needsAppPasswordReentry
+                  ? `Re-enter once · •••• •••• •••• ${settings.appPasswordHint || '••••'}`
                   : '16-character app password'
               }
             />
           </label>
           <div className="note">
-            <span className="ms">{settings.hasAppPassword ? 'verified_user' : 'lock'}</span>
+            <span className="ms">{settings.hasAppPassword ? 'verified_user' : settings.needsAppPasswordReentry ? 'key' : 'lock'}</span>
             <span>
               {settings.hasAppPassword ? (
                 <>
                   <strong>App password active</strong> for Gmail SMTP sending — enter a new one only to replace it.
+                </>
+              ) : settings.needsAppPasswordReentry ? (
+                <>
+                  <strong>One-time re-save needed</strong> — enter your 16-character Google app password once and tap Save account to activate direct Gmail sending.
                 </>
               ) : (
                 'Encrypted on save for direct Gmail SMTP sending.'

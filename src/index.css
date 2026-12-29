@@ -558,8 +558,12 @@ dialog.oa-dialog::backdrop {
 
 .sheet p {
   margin: 10px 0 18px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--mute);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 52dvh;
+  overflow-y: auto;
 }
 
 .cta {
@@ -1916,12 +1920,66 @@ textarea.oa-in:focus {
   padding: 4px 0 0;
 }
 
+.email-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
 .email-recent-section h2 {
   font-size: 20px;
   font-weight: 700;
-  margin-bottom: 10px;
+  margin-bottom: 0;
   color: var(--ink);
   line-height: 1.2;
+}
+
+.email-flush-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background-color: var(--pri);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-radius 0.35s var(--sp), transform 0.2s ease, opacity 0.2s ease;
+}
+
+.email-flush-btn:active {
+  border-radius: 10px;
+  transform: scale(0.95);
+}
+
+.email-flush-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.email-setup-link {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #c2410c;
+  background: #fff2ec;
+  padding: 6px 12px;
+  border-radius: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.email-flush-note {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mute);
+  margin: -4px 0 8px;
+}
+
+.field-saved-cue.is-warn {
+  background: #fff2ec;
+  color: #c2410c;
 }
 
 .email-recent-row {

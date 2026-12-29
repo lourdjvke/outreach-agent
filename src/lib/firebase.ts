@@ -49,6 +49,7 @@ export interface StoredSettings {
   agentUrl: string;
   gmail: string;
   hasAppPassword: boolean;
+  needsAppPasswordReentry?: boolean;
   appPasswordHint: string;
   appPasswordLength?: number;
   appPasswordUpdatedAt?: number;

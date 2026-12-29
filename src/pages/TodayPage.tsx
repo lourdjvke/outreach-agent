@@ -417,7 +417,9 @@ export function TodayPage() {
                             meta: em.recipientName || em.to,
                             bg: '#a9ecd4',
                             detail:
+                              em.replyText ||
                               em.replyPreview ||
+                              em.bodyText ||
                               em.bodyPreview ||
                               'Open Gmail to view and respond to this thread.',
                           },

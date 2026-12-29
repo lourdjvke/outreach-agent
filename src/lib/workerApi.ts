@@ -85,7 +85,9 @@ export interface LiveEmailRecord {
   recipientName?: string;
   company?: string;
   subject: string;
+  bodyText?: string;
   bodyPreview?: string;
+  replyText?: string;
   replyPreview?: string;
   gmailUrl?: string;
   status?: string;
@@ -339,6 +341,7 @@ export async function saveAccountApi(
   ok: boolean;
   gmail: string;
   hasAppPassword: boolean;
+  needsAppPasswordReentry?: boolean;
   appPasswordHint: string;
   appPasswordLength?: number;
   appPasswordUpdatedAt?: number;
@@ -363,6 +366,7 @@ export async function saveAccountApi(
     ok?: boolean;
     gmail?: string;
     hasAppPassword?: boolean;
+    needsAppPasswordReentry?: boolean;
     appPasswordHint?: string;
     appPasswordLength?: number;
     appPasswordUpdatedAt?: number;
@@ -375,6 +379,7 @@ export async function saveAccountApi(
     ok: true,
     gmail: data.gmail || payload.gmail,
     hasAppPassword: Boolean(data.hasAppPassword),
+    needsAppPasswordReentry: Boolean(data.needsAppPasswordReentry),
     appPasswordHint: data.appPasswordHint || '',
     appPasswordLength: data.appPasswordLength,
     appPasswordUpdatedAt: data.appPasswordUpdatedAt,
@@ -388,6 +393,7 @@ export async function fetchAccountApi(
   ok: boolean;
   gmail: string;
   hasAppPassword: boolean;
+  needsAppPasswordReentry?: boolean;
   appPasswordHint: string;
   appPasswordLength?: number;
   appPasswordUpdatedAt?: number;
@@ -402,6 +408,7 @@ export async function fetchAccountApi(
     ok?: boolean;
     gmail?: string;
     hasAppPassword?: boolean;
+    needsAppPasswordReentry?: boolean;
     appPasswordHint?: string;
     appPasswordLength?: number;
     appPasswordUpdatedAt?: number;
@@ -411,9 +418,45 @@ export async function fetchAccountApi(
     ok: true,
     gmail: data.gmail || '',
     hasAppPassword: Boolean(data.hasAppPassword),
+    needsAppPasswordReentry: Boolean(data.needsAppPasswordReentry),
     appPasswordHint: data.appPasswordHint || '',
     appPasswordLength: data.appPasswordLength,
     appPasswordUpdatedAt: data.appPasswordUpdatedAt,
+  };
+}
+
+export async function flushQueuedEmailsApi(
+  uid: string,
+  customAgentUrl?: string
+): Promise<{
+  ok: boolean;
+  attempted: number;
+  sentCount: number;
+  failedCount: number;
+  lastError?: string;
+}> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(`${base}/${encodeURIComponent(uid)}/emails/flush`, {
+    method: 'POST',
+    headers: await authHeaders(),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    attempted?: number;
+    sentCount?: number;
+    failedCount?: number;
+    lastError?: string;
+    error?: string;
+  };
+  if (!res.ok && !data.attempted) {
+    throw new Error(data.error || data.lastError || `Failed to send queued emails (${res.status})`);
+  }
+  return {
+    ok: Boolean(data.ok),
+    attempted: Number(data.attempted) || 0,
+    sentCount: Number(data.sentCount) || 0,
+    failedCount: Number(data.failedCount) || 0,
+    lastError: data.lastError,
   };
 }
 

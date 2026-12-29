@@ -5,12 +5,22 @@
   "versionCode": 1,
   "alwaysOn": true,
   "icon": {
-    "url": "https://outreach-agent.getmach.cloud/icon.png"
+    "url": "https://outreach-agent.getmach.cloud/icon.png",
+    "backgroundColor": "#FFFFFF",
+    "foregroundColor": "#17152B"
   },
   "theme": {
-    "color": "#ffffff",
-    "statusBarColor": "#ffffff",
-    "navigationBarColor": "#ffffff",
+    "color": "#FFFFFF",
+    "accentColor": "#4B39E8",
+    "splashBackgroundColor": "#FFFFFF",
+    "lightBackgroundColor": "#FFFFFF",
+    "darkBackgroundColor": "#FFFFFF",
+    "statusBarColor": "#FFFFFF",
+    "lightNavBarColor": "#FFFFFF",
+    "darkNavBarColor": "#FFFFFF",
+    "navigationBarColor": "#FFFFFF",
+    "followSystemDarkMode": false,
+    "dynamicMetaThemeColor": false,
     "statusBarStyle": "dark"
   },
   "splash": {
@@ -36,6 +46,7 @@
     "enabled": true,
     "accountId": "75a80e655f62ceb9c9b94eba9dc3ae89",
     "projectSlug": "outreach-agent",
+    "browserKey": "2a15e1fd37c7ce00f87bd51b4548f3c2450f4c948ff373450574a20fb41ea306",
     "pollIntervalMs": 12000,
     "foregroundTitle": "Outreach Agent active",
     "foregroundBody": "Monitoring replies, WhatsApp leads & alerts"

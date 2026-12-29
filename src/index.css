@@ -803,7 +803,9 @@ dialog.oa-dialog::backdrop {
 .ob-page-shell {
   min-height: 100dvh;
   background: #ffffff;
-  padding: calc(14px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom));
+  padding: calc(14px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
 }
 
 #prog {
@@ -811,21 +813,69 @@ dialog.oa-dialog::backdrop {
   width: 100%;
   max-width: 520px;
   height: 28px;
-  margin: auto;
+  margin: 0 auto;
   overflow: visible;
   fill: none;
   stroke-width: 6;
   stroke-linecap: round;
+  flex: none;
 }
 
 .step {
   max-width: 480px;
+  width: 100%;
   margin: auto;
-  min-height: calc(100dvh - 110px);
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 22px;
+  padding: 20px 0;
+}
+
+.ob-login-footer {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 4px;
+  flex: none;
+}
+
+.ob-login-link {
+  background: transparent;
+  border: 0;
+  padding: 6px 12px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+}
+
+.login-top-bar {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.login-back-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  text-decoration: none;
+  background: transparent;
+}
+
+.login-back-icon .ms {
+  font-size: 22px;
 }
 
 .step > * {

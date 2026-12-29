@@ -6,6 +6,7 @@ import { DmsPage } from './pages/DmsPage';
 import { EmailPage } from './pages/EmailPage';
 import { JobsPage } from './pages/JobsPage';
 import { LegalPage } from './pages/LegalPage';
+import { LoginPage } from './pages/LoginPage';
 import { OnboardingCvPage } from './pages/OnboardingCvPage';
 import { OnboardingDreamHirePage } from './pages/OnboardingDreamHirePage';
 import { OnboardingGeneratingPage } from './pages/OnboardingGeneratingPage';
@@ -64,6 +65,7 @@ export default function App() {
         <Routes>
           <Route path="/terms" element={<LegalPage kind="terms" />} />
           <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+          <Route path="/login" element={<LoginPage />} />
 
           <Route path="/onboarding" element={<OnboardingLayout />}>
             <Route index element={<OnboardingEntryRedirect />} />

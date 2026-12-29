@@ -218,7 +218,7 @@ export function SettingsPage() {
     try {
       await signOutUser();
       buzz('swooshDown');
-      navigate('/onboarding/generating', { replace: true });
+      navigate('/login', { replace: true });
     } finally {
       setSigningOut(false);
     }

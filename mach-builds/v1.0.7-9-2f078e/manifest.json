@@ -1,0 +1,20 @@
+{
+  "jobId": "mach_1798725091357_2f078e",
+  "slug": "outreach-agent",
+  "appName": "Abbadon",
+  "packageName": "cloud.getmach.outreachagent",
+  "versionName": "1.0.7",
+  "versionCode": 9,
+  "branch": "main",
+  "repo": "lourdjvke/outreach-agent",
+  "repoFolder": "mach-builds/v1.0.7-9-2f078e",
+  "apkUrl": "https://apps.getmach.cloud/api/jobs/mach_1798725091357_2f078e/download?type=apk",
+  "zipUrl": "https://apps.getmach.cloud/api/jobs/mach_1798725091357_2f078e/download?type=zip",
+  "installUrl": "https://apps.getmach.cloud/i/mach_1798725091357_2f078e",
+  "qrCodeUrl": "https://apps.getmach.cloud/api/jobs/mach_1798725091357_2f078e/qr",
+  "apkSize": 2823753,
+  "zipSize": 10658944,
+  "createdAt": "2026-12-31T13:51:31.357Z",
+  "updatedAt": "2026-12-31T13:52:32.228Z",
+  "archivedAt": "2026-12-31T13:52:32.713Z"
+}

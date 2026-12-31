@@ -1,9 +1,13 @@
 {
   "appName": "Abbadon",
   "packageName": "cloud.getmach.outreachagent",
-  "versionName": "1.0.7",
-  "versionCode": 9,
+  "versionName": "1.0.8",
+  "versionCode": 10,
   "alwaysOn": true,
+  "notificationIcon": {
+    "source": "ic-notif.png",
+    "url": "https://outreach-agent.getmach.cloud/ic-notif.png"
+  },
   "icon": {
     "url": "https://outreach-agent.getmach.cloud/icon.png",
     "backgroundColor": "#FFFFFF",
@@ -54,7 +58,13 @@
     "projectSlug": "outreach-agent",
     "browserKey": "2a15e1fd37c7ce00f87bd51b4548f3c2450f4c948ff373450574a20fb41ea306",
     "pollIntervalMs": 12000,
-    "foregroundTitle": "Abbadon · Idle",
-    "foregroundBody": "Syncing live status from your workspace"
+    "background": {
+      "statsFormat": true,
+      "workingTitle": "Abbadon working...",
+      "idleTitle": "Abbadon: AI is inactive",
+      "missesYouTitle": "Abbadon misses you"
+    },
+    "foregroundTitle": "Abbadon: AI is inactive",
+    "foregroundBody": "0 jobs sent • Last active: --"
   }
 }

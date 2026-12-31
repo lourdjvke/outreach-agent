@@ -61,6 +61,9 @@ import {
   type SearchConfig,
 } from '../lib/workerApi';
 import {
+  checkBatteryUnrestricted,
+  checkDeviceLocked,
+  checkOverlayPermission,
   detectInstalledOutreachApps,
   getMachNotifySubscribed,
   getPushPermissionStatus,
@@ -68,10 +71,13 @@ import {
   isMachApkRuntime,
   pollLocalOutreachQueueNow,
   registerBackgroundTickWatcher,
+  requestBatteryUnrestricted,
+  requestOverlayPermission,
   requestPushPermissions,
   stopMachNotify,
   subscribeMachNotify,
   syncMachBackgroundStatus,
+  syncNativeAgentStats,
   syncNativeAutoSendConfig,
   type DetectedLocalAppChannel,
   type PushPermissionState,
@@ -150,6 +156,11 @@ interface OutreachContextValue {
   installedLocalApps: DetectedLocalAppChannel[];
   accessibilityReady: boolean;
   listenerReady: boolean;
+  overlayReady: boolean;
+  batteryUnrestricted: boolean;
+  deviceLocked: boolean;
+  requestOverlayAccess: () => Promise<void>;
+  requestBatteryExemption: () => Promise<void>;
   refreshLocalDeviceStatus: () => Promise<void>;
   saveAgentUrl: (url: string) => Promise<void>;
   saveAccount: (gmail: string, appPassword: string) => Promise<void>;
@@ -391,6 +402,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [installedLocalApps, setInstalledLocalApps] = useState<DetectedLocalAppChannel[]>([]);
   const [accessibilityReady, setAccessibilityReady] = useState(false);
   const [listenerReady, setListenerReady] = useState(false);
+  const [overlayReady, setOverlayReady] = useState(false);
+  const [batteryUnrestricted, setBatteryUnrestricted] = useState(false);
+  const [deviceLocked, setDeviceLocked] = useState(false);
   const [alerts, setAlerts] = useState<LiveAlertRecord[]>([]);
   const [logs, setLogs] = useState<LiveLogRecord[]>([]);
   const [contacts, setContacts] = useState<LiveContactRecord[]>([]);
@@ -473,6 +487,15 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const openCount = alerts.filter((a) => !a.resolved).length;
     const unattendedWaCount = whatsappLeads.filter((w) => !w.attended).length;
+
+    const emailSentCount = emails.filter((e) => e.status === 'sent').length;
+    const waAttendedCount = whatsappLeads.filter((w) => w.attended).length;
+    const statEmail = agentStats?.allTime?.emailsSent || 0;
+    const statDms = agentStats?.allTime?.dmsSent || 0;
+    const statWa = agentStats?.allTime?.whatsappAttended || 0;
+    const totalJobsSent = Math.max(statEmail + statDms + statWa, emailSentCount + waAttendedCount);
+    const lastActiveAt = agentStatus?.lastActiveAt || agentStatus?.updatedAt || 0;
+
     void syncMachBackgroundStatus({
       paused,
       state: agentStatus.state,
@@ -480,8 +503,21 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       operation: agentStatus.operation,
       openAlertCount: openCount,
       unattendedWaCount,
+      totalJobsSent,
+      lastActiveAt,
     });
-  }, [paused, agentStatus.state, agentStatus.message, agentStatus.operation, alerts, whatsappLeads]);
+  }, [
+    paused,
+    agentStatus.state,
+    agentStatus.message,
+    agentStatus.operation,
+    agentStatus.lastActiveAt,
+    agentStatus.updatedAt,
+    alerts,
+    whatsappLeads,
+    emails,
+    agentStats,
+  ]);
 
   const hydrateForUser = useCallback(async (firebaseUser: User) => {
     const uid = firebaseUser.uid;
@@ -749,6 +785,20 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
+  const requestOverlayAccess = useCallback(async () => {
+    await requestOverlayPermission();
+    setTimeout(() => {
+      void refreshLocalDeviceStatus();
+    }, 1200);
+  }, [refreshLocalDeviceStatus]);
+
+  const requestBatteryExemption = useCallback(async () => {
+    await requestBatteryUnrestricted();
+    setTimeout(() => {
+      void refreshLocalDeviceStatus();
+    }, 1200);
+  }, [refreshLocalDeviceStatus]);
+
   const allPicks = () => {
     const trimmed = ownNiche.trim();
     return [...selectedNiches, ...(trimmed ? [trimmed] : [])];
@@ -803,10 +853,18 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const refreshLocalDeviceStatus = useCallback(async () => {
     if (!isMachApkRuntime()) return;
     try {
-      const detected = await detectInstalledOutreachApps();
+      const [detected, overlayOk, batteryOk, locked] = await Promise.all([
+        detectInstalledOutreachApps(),
+        checkOverlayPermission(),
+        checkBatteryUnrestricted(),
+        checkDeviceLocked(),
+      ]);
       setInstalledLocalApps(detected.channels);
       setAccessibilityReady(detected.accessibilityRunning);
       setListenerReady(detected.listenerRunning);
+      setOverlayReady(overlayOk);
+      setBatteryUnrestricted(batteryOk);
+      setDeviceLocked(locked);
       const installedIds = detected.channels.filter((c) => c.installed).map((c) => c.id);
       if (user) {
         const prevIds = Array.isArray(settingsRef.current.installedLocalChannels)
@@ -1187,6 +1245,11 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         installedLocalApps,
         accessibilityReady,
         listenerReady,
+        overlayReady,
+        batteryUnrestricted,
+        deviceLocked,
+        requestOverlayAccess,
+        requestBatteryExemption,
         refreshLocalDeviceStatus,
         saveAgentUrl,
         saveAccount,

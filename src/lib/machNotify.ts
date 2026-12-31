@@ -69,7 +69,18 @@ interface MachBridgeWindow extends Window {
     background?: {
       ensureUnrestricted?: () => Promise<unknown>;
       updateNotification?: (opts: { title: string; body: string }) => Promise<unknown>;
+      updateStats?: (opts: Record<string, unknown>) => Promise<unknown>;
+      isIgnoringBatteryOptimizations?: () => Promise<boolean>;
+      isDeviceLocked?: () => Promise<boolean>;
       onTick?: (fn: () => void) => void;
+    };
+    overlay?: {
+      checkPermission?: () => Promise<boolean>;
+      requestPermission?: () => Promise<unknown>;
+    };
+    permissions?: {
+      check?: (perm: string) => Promise<{ granted?: boolean } | boolean | string>;
+      request?: (perm: string) => Promise<unknown>;
     };
     notify?: {
       configure?: (opts: Record<string, unknown>) => void;
@@ -141,8 +152,8 @@ let cachedDeviceId = '';
 let messageHooked = false;
 let bgTickHooked = false;
 let lastForegroundCopy = {
-  title: 'Abbadon · Idle',
-  body: 'Syncing live status from your workspace',
+  title: 'Abbadon: AI is inactive',
+  body: '0 jobs sent • Last active: --',
 };
 
 const OUTREACH_CHANNEL_CATALOG: Array<{
@@ -694,46 +705,45 @@ async function pollNotifications(): Promise<void> {
   }
 }
 
-export function formatPersistentNotificationCopy(input: PersistentStatusInput): {
+export function formatPersistentNotificationCopy(input: PersistentStatusInput & {
+  totalJobsSent?: number;
+  lastActiveAt?: number;
+}): {
   title: string;
   body: string;
 } {
-  const openCount = Number(input.openAlertCount) || 0;
-  const waCount = Number(input.unattendedWaCount) || 0;
-  const detailMsg = String(input.message || '').trim();
-  const opMsg = String(input.operation || '').trim();
+  const jobsCount = Math.max(0, Number(input.totalJobsSent) || 0);
+  const now = Date.now();
+  const lastActive = Number(input.lastActiveAt) || 0;
 
-  if (input.paused) {
-    return {
-      title: 'Abbadon · Paused',
-      body:
-        waCount > 0
-          ? `Paused · ${waCount} WhatsApp lead${waCount === 1 ? '' : 's'} waiting`
-          : 'Paused · Nothing is being sent',
-    };
+  let relative = '--';
+  let diffMs = 0;
+  if (lastActive > 0 && lastActive <= now) {
+    diffMs = now - lastActive;
+    if (diffMs < 60_000) {
+      relative = 'just now';
+    } else if (diffMs < 3_600_000) {
+      relative = Math.floor(diffMs / 60_000) + 'm ago';
+    } else if (diffMs < 86_400_000) {
+      relative = Math.floor(diffMs / 3_600_000) + 'h ago';
+    } else {
+      relative = Math.floor(diffMs / 86_400_000) + 'd ago';
+    }
   }
-  if (input.state === 'running') {
-    const extra =
-      waCount > 0
-        ? ` · ${waCount} WA waiting`
-        : openCount > 0
-        ? ` · ${openCount} alert${openCount === 1 ? '' : 's'}`
-        : '';
-    return {
-      title: 'Abbadon · Working',
-      body: `${detailMsg || opMsg || 'Working through your outreach queue'}${extra}`.slice(0, 120),
-    };
+
+  const isDaysInactive = lastActive > 0 && diffMs >= 86_400_000;
+  const isWorking = input.state === 'running' && !input.paused;
+
+  let title = 'Abbadon: AI is inactive';
+  if (isWorking) {
+    title = 'Abbadon working...';
+  } else if (isDaysInactive) {
+    title = 'Abbadon misses you';
   }
-  const idleSummary =
-    waCount > 0
-      ? `${waCount} WhatsApp lead${waCount === 1 ? '' : 's'} waiting`
-      : openCount > 0
-      ? `${openCount} update${openCount === 1 ? '' : 's'} need attention`
-      : detailMsg || 'Waiting for the next agent run';
-  return {
-    title: 'Abbadon · Idle',
-    body: idleSummary.slice(0, 120),
-  };
+
+  const body = jobsCount + ' jobs sent • Last active: ' + relative;
+
+  return { title, body };
 }
 
 function configureApkNotifyBridge(
@@ -829,19 +839,130 @@ export async function openSystemNotificationSettings(): Promise<void> {
   }
 }
 
-export async function syncMachBackgroundStatus(input: PersistentStatusInput): Promise<void> {
-  const copy = formatPersistentNotificationCopy(input);
+export async function syncNativeAgentStats(opts: {
+  totalJobsSent?: number;
+  jobsSent?: number;
+  lastActiveAt?: number;
+  state?: 'running' | 'idle';
+  paused?: boolean;
+}): Promise<void> {
+  const jobs = opts.totalJobsSent ?? opts.jobsSent ?? 0;
+  const lastActive = opts.lastActiveAt ?? 0;
+  const state = opts.state || 'idle';
+  const paused = Boolean(opts.paused);
+
+  const copy = formatPersistentNotificationCopy({
+    paused,
+    state,
+    totalJobsSent: jobs,
+    lastActiveAt: lastActive,
+  });
   lastForegroundCopy = copy;
+
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
-  if (currentUserId) {
-    configureApkNotifyBridge(currentUserId, copy);
-  }
   try {
-    await w.Mach?.background?.updateNotification?.(copy);
+    await w.Mach?.background?.updateStats?.({
+      totalJobsSent: jobs,
+      lastActiveAt: lastActive,
+      state,
+      paused,
+      workingTitle: 'Abbadon working...',
+      idleTitle: 'Abbadon: AI is inactive',
+      missesYouTitle: 'Abbadon misses you',
+    }).catch(() => {});
+    await w.Mach?.background?.updateNotification?.(copy).catch(() => {});
   } catch {
-    // Ignore if :mach_bg is not running yet
+    // Ignore native notification errors
   }
+}
+
+export async function checkOverlayPermission(): Promise<boolean> {
+  if (!isMachApkRuntime()) return false;
+  const w = window as MachBridgeWindow;
+  try {
+    if (typeof w.Mach?.overlay?.checkPermission === 'function') {
+      const res = await w.Mach.overlay.checkPermission();
+      return Boolean(res);
+    }
+    if (typeof w.Mach?.permissions?.check === 'function') {
+      const res = await w.Mach.permissions.check('SYSTEM_ALERT_WINDOW');
+      return Boolean(res === true || (typeof res === 'object' && res?.granted));
+    }
+  } catch {
+    // fallback
+  }
+  return false;
+}
+
+export async function requestOverlayPermission(): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  const w = window as MachBridgeWindow;
+  try {
+    if (typeof w.Mach?.overlay?.requestPermission === 'function') {
+      await w.Mach.overlay.requestPermission();
+      return;
+    }
+    if (typeof w.Mach?.permissions?.request === 'function') {
+      await w.Mach.permissions.request('SYSTEM_ALERT_WINDOW');
+    }
+  } catch {
+    // fallback
+  }
+}
+
+export async function checkBatteryUnrestricted(): Promise<boolean> {
+  if (!isMachApkRuntime()) return false;
+  const w = window as MachBridgeWindow;
+  try {
+    if (typeof w.Mach?.background?.isIgnoringBatteryOptimizations === 'function') {
+      const res = await w.Mach.background.isIgnoringBatteryOptimizations();
+      return Boolean(res);
+    }
+  } catch {
+    // fallback
+  }
+  return false;
+}
+
+export async function requestBatteryUnrestricted(): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  const w = window as MachBridgeWindow;
+  try {
+    if (typeof w.Mach?.background?.ensureUnrestricted === 'function') {
+      await w.Mach.background.ensureUnrestricted();
+    }
+  } catch {
+    // fallback
+  }
+}
+
+export async function checkDeviceLocked(): Promise<boolean> {
+  if (!isMachApkRuntime()) return false;
+  const w = window as MachBridgeWindow;
+  try {
+    if (typeof w.Mach?.background?.isDeviceLocked === 'function') {
+      const res = await w.Mach.background.isDeviceLocked();
+      return Boolean(res);
+    }
+  } catch {
+    // fallback
+  }
+  return false;
+}
+
+export async function syncMachBackgroundStatus(
+  input: PersistentStatusInput & {
+    totalJobsSent?: number;
+    lastActiveAt?: number;
+  }
+): Promise<void> {
+  return syncNativeAgentStats({
+    totalJobsSent: input.totalJobsSent ?? 0,
+    lastActiveAt: input.lastActiveAt ?? 0,
+    state: input.state,
+    paused: input.paused,
+  });
 }
 
 export async function subscribeMachNotify(

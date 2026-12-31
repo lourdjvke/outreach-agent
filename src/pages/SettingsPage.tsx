@@ -33,6 +33,11 @@ export function SettingsPage() {
     installedLocalApps,
     accessibilityReady,
     listenerReady,
+    overlayReady,
+    batteryUnrestricted,
+    deviceLocked,
+    requestOverlayAccess,
+    requestBatteryExemption,
     refreshLocalDeviceStatus,
     saveAgentUrl,
     saveAccount,
@@ -678,6 +683,103 @@ export function SettingsPage() {
                 </div>
               </div>
             )}
+            {!overlayReady ? (
+              <button
+                type="button"
+                className="notif-enable-btn"
+                style={{ marginBottom: 14 }}
+                onClick={() => {
+                  buzz('detent');
+                  void requestOverlayAccess();
+                }}
+              >
+                <span className="ms">layers</span>
+                <span>Allow Display Over Other Apps (Send While Closed)</span>
+              </button>
+            ) : (
+              <div
+                className="oa-alert-banner"
+                style={{ marginBottom: 14, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
+              >
+                <span className="ms tactile-color-green">verified_user</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b>Display Over Other Apps active</b>
+                  <small>Dispatches outreach automatically even when Abbadon is minimized</small>
+                </div>
+              </div>
+            )}
+            {!batteryUnrestricted ? (
+              <button
+                type="button"
+                className="notif-enable-btn"
+                style={{ marginBottom: 14 }}
+                onClick={() => {
+                  buzz('detent');
+                  void requestBatteryExemption();
+                }}
+              >
+                <span className="ms">battery_saver</span>
+                <span>Set Battery to Unrestricted (Reliable Background Dispatch)</span>
+              </button>
+            ) : (
+              <div
+                className="oa-alert-banner"
+                style={{ marginBottom: 14, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
+              >
+                <span className="ms tactile-color-green">battery_charging_full</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b>Unrestricted Battery active</b>
+                  <small>Android will not freeze background outreach workers</small>
+                </div>
+              </div>
+            )}
+            <div
+              className="oa-card"
+              style={{
+                marginTop: 6,
+                marginBottom: 16,
+                background: 'rgba(255, 255, 255, 0.04)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: 12,
+                padding: '14px 16px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                <span className="ms tactile-color-blue" style={{ fontSize: 22 }}>screen_lock_portrait</span>
+                <div style={{ flex: 1 }}>
+                  <b style={{ fontSize: '0.94rem', display: 'block' }}>Screen-Off & Lockscreen Outreach</b>
+                  <small style={{ opacity: 0.75 }}>How queued auto-sends dispatch without interrupting you</small>
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.82rem', lineHeight: 1.45, opacity: 0.9 }}>
+                <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(0,0,0,0.2)' }}>
+                  <b style={{ display: 'block', color: 'var(--oa-primary-text, #fff)', marginBottom: 2 }}>
+                    ① Screen-Off Immediate Send (Swipe / Smart Lock)
+                  </b>
+                  <span>
+                    When your device uses Swipe/None lock or Extend Unlock (Smart Lock), Abbadon wakes the screen, auto-taps Send via local WhatsApp/apps, and returns to sleep cleanly.
+                  </span>
+                </div>
+                <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(0,0,0,0.2)' }}>
+                  <b style={{ display: 'block', color: 'var(--oa-primary-text, #fff)', marginBottom: 2 }}>
+                    ② Instant Auto-Send on Unlock (PIN / Fingerprint)
+                  </b>
+                  <span>
+                    When secured by a PIN, pattern, or fingerprint, Android blocks window touches for security. Abbadon latches onto the background service, holds queued outreach in memory, and triggers sending the moment you unlock your phone—no need to open Abbadon!
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, opacity: 0.8, fontSize: '0.78rem' }}>
+                  <span className="ms" style={{ fontSize: 16 }}>
+                    {deviceLocked ? 'lock' : 'lock_open'}
+                  </span>
+                  <span>
+                    {deviceLocked
+                      ? 'Keyguard currently locked: Queued items will dispatch the instant you unlock'
+                      : 'Keyguard unlocked: Outreach will dispatch immediately'}
+                  </span>
+                </div>
+              </div>
+            </div>
 
             {(hasWaPersonal || hasWaBusiness) && (
               <div style={{ marginBottom: 14 }}>

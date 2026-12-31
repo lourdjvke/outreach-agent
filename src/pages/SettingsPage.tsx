@@ -452,6 +452,7 @@ export function SettingsPage() {
               <span>View Pro & Premium plans (₦)</span>
             </button>
           </div>
+          )}
           <div className="oa-card">
             <div className="oa-card-head-row">
               <h2>App &amp; updates</h2>

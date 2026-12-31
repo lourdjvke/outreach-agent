@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
-import { isMachApkRuntime, openAccessibilitySettings, openNotificationListenerSettings } from '../lib/machNotify';
+import { isMachApkRuntime, openDeviceAccessibilitySettings, openDeviceListenerSettings } from '../lib/machNotify';
 import { buzz, prefersReducedMotion } from '../utils/geometry';
 
 type ConnectorId = 'gmail' | 'whatsapp' | 'whatsapp_business' | 'telegram';
@@ -812,7 +812,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                   className={`perm-sys-btn ${accessibilityReady ? 'is-ok' : ''}`}
                   onClick={() => {
                     buzz('toggleOn');
-                    void openAccessibilitySettings();
+                    void openDeviceAccessibilitySettings();
                   }}
                 >
                   {accessibilityReady ? 'Active' : 'Enable'}
@@ -863,7 +863,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                   className={`perm-sys-btn ${listenerReady ? 'is-ok' : ''}`}
                   onClick={() => {
                     buzz('toggleOn');
-                    void openNotificationListenerSettings();
+                    void openDeviceListenerSettings();
                   }}
                 >
                   {listenerReady ? 'Active' : 'Enable'}

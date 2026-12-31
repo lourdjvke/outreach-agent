@@ -38,6 +38,8 @@ import {
   fetchDashboard,
   fetchStatusApi,
   flushQueuedEmailsApi,
+  getLocalAppsAckUrl,
+  getLocalAppsQueueUrl,
   resolveAlertApi,
   saveAccountApi,
   saveDreamHireTagsApi,
@@ -52,20 +54,26 @@ import {
   type LiveContactRecord,
   type LiveDmRecord,
   type LiveEmailRecord,
+  type LiveLocalOutreachDraft,
   type LiveLogRecord,
   type LiveOpportunity,
   type LiveWhatsAppLead,
   type SearchConfig,
 } from '../lib/workerApi';
 import {
+  detectInstalledOutreachApps,
   getMachNotifySubscribed,
   getPushPermissionStatus,
   initMachDisplay,
+  isMachApkRuntime,
+  pollLocalOutreachQueueNow,
   registerBackgroundTickWatcher,
   requestPushPermissions,
   stopMachNotify,
   subscribeMachNotify,
   syncMachBackgroundStatus,
+  syncNativeAutoSendConfig,
+  type DetectedLocalAppChannel,
   type PushPermissionState,
 } from '../lib/machNotify';
 import { DEFAULT_TASKS, type CvPayload, type OutreachItem } from '../types/outreach';
@@ -138,6 +146,10 @@ interface OutreachContextValue {
     value: StoredSettings[K],
     options?: { debounce?: boolean }
   ) => Promise<void>;
+  updateLocalAutoSendChannel: (channelId: string, enabled: boolean) => Promise<void>;
+  installedLocalApps: DetectedLocalAppChannel[];
+  accessibilityReady: boolean;
+  refreshLocalDeviceStatus: () => Promise<void>;
   saveAgentUrl: (url: string) => Promise<void>;
   saveAccount: (gmail: string, appPassword: string) => Promise<void>;
   // Live Worker + RTDB data (zero mock data)
@@ -147,6 +159,7 @@ interface OutreachContextValue {
   opportunities: LiveOpportunity[];
   emails: LiveEmailRecord[];
   whatsappLeads: LiveWhatsAppLead[];
+  localDrafts: LiveLocalOutreachDraft[];
   dms: LiveDmRecord[];
   alerts: LiveAlertRecord[];
   logs: LiveLogRecord[];
@@ -372,7 +385,10 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [opportunities, setOpportunities] = useState<LiveOpportunity[]>([]);
   const [emails, setEmails] = useState<LiveEmailRecord[]>([]);
   const [whatsappLeads, setWhatsappLeads] = useState<LiveWhatsAppLead[]>([]);
+  const [localDrafts, setLocalDrafts] = useState<LiveLocalOutreachDraft[]>([]);
   const [dms, setDms] = useState<LiveDmRecord[]>([]);
+  const [installedLocalApps, setInstalledLocalApps] = useState<DetectedLocalAppChannel[]>([]);
+  const [accessibilityReady, setAccessibilityReady] = useState(false);
   const [alerts, setAlerts] = useState<LiveAlertRecord[]>([]);
   const [logs, setLogs] = useState<LiveLogRecord[]>([]);
   const [contacts, setContacts] = useState<LiveContactRecord[]>([]);
@@ -603,6 +619,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
           setOpportunities(Array.isArray(data.opportunities) ? data.opportunities : []);
           setEmails(Array.isArray(data.emails) ? data.emails : []);
           setWhatsappLeads(Array.isArray(data.whatsapp) ? data.whatsapp : []);
+          setLocalDrafts(Array.isArray(data.localDrafts) ? data.localDrafts : []);
           setDms(Array.isArray(data.dms) ? data.dms : []);
           setAlerts(Array.isArray(data.alerts) ? data.alerts : []);
           setLogs(Array.isArray(data.logs) ? data.logs : []);
@@ -663,6 +680,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         setOpportunities([]);
         setEmails([]);
         setWhatsappLeads([]);
+        setLocalDrafts([]);
         setDms([]);
         setAlerts([]);
         setLogs([]);
@@ -778,6 +796,133 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       }
     },
     [user]
+  );
+
+  const refreshLocalDeviceStatus = useCallback(async () => {
+    if (!isMachApkRuntime()) return;
+    try {
+      const detected = await detectInstalledOutreachApps();
+      setInstalledLocalApps(detected.channels);
+      setAccessibilityReady(detected.accessibilityRunning);
+      const installedIds = detected.channels.filter((c) => c.installed).map((c) => c.id);
+      if (user) {
+        const prevIds = Array.isArray(settingsRef.current.installedLocalChannels)
+          ? settingsRef.current.installedLocalChannels
+          : [];
+        const sameIds =
+          installedIds.length === prevIds.length &&
+          installedIds.every((v, idx) => v === prevIds[idx]);
+        const sameA11y = Boolean(settingsRef.current.accessibilityEnabled) === detected.accessibilityRunning;
+        if (!sameIds || !sameA11y) {
+          const nextPatch: Partial<StoredSettings> = {
+            installedLocalChannels: installedIds,
+            accessibilityEnabled: detected.accessibilityRunning,
+          };
+          setSettings((prev) => ({ ...prev, ...nextPatch }));
+          await saveUserSettingsPatch(user.uid, nextPatch).catch(() => {});
+        }
+      }
+    } catch {
+      // Ignore native scan errors cleanly
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!isMachApkRuntime()) return;
+    void refreshLocalDeviceStatus();
+    const onResume = () => {
+      if (document.visibilityState !== 'hidden') {
+        void refreshLocalDeviceStatus();
+      }
+    };
+    window.addEventListener('focus', onResume);
+    document.addEventListener('visibilitychange', onResume);
+    registerBackgroundTickWatcher(() => {
+      const s = settingsRef.current;
+      const anyOptIn =
+        Boolean(s.autoSendWhatsapp) ||
+        Boolean(s.autoSendWhatsappBusiness) ||
+        Object.values(s.autoSendChannels || {}).some(Boolean);
+      if (anyOptIn) {
+        void pollLocalOutreachQueueNow();
+      }
+    });
+    return () => {
+      window.removeEventListener('focus', onResume);
+      document.removeEventListener('visibilitychange', onResume);
+    };
+  }, [refreshLocalDeviceStatus]);
+
+  useEffect(() => {
+    if (!isMachApkRuntime()) return;
+    if (!user) {
+      void syncNativeAutoSendConfig({
+        enabled: false,
+        pollUrl: '',
+        ackUrl: '',
+      });
+      return;
+    }
+    const channels = settings.autoSendChannels || {};
+    const anyOptIn =
+      Boolean(settings.autoSendWhatsapp) ||
+      Boolean(settings.autoSendWhatsappBusiness) ||
+      Boolean(channels.whatsapp) ||
+      Boolean(channels.whatsapp_business) ||
+      Object.values(channels).some(Boolean);
+
+    const hasW4b = installedLocalApps.some((a) => a.id === 'whatsapp_business' && a.installed);
+    const hasWa = installedLocalApps.some((a) => a.id === 'whatsapp' && a.installed);
+    let preferredPkg = 'com.whatsapp';
+    if (settings.whatsappAppPreference === 'business' && hasW4b) {
+      preferredPkg = 'com.whatsapp.w4b';
+    } else if (settings.whatsappAppPreference === 'personal' && hasWa) {
+      preferredPkg = 'com.whatsapp';
+    } else if (hasW4b && !hasWa) {
+      preferredPkg = 'com.whatsapp.w4b';
+    }
+
+    const enabledNow = !paused && anyOptIn;
+    void syncNativeAutoSendConfig({
+      enabled: enabledNow,
+      pollUrl: getLocalAppsQueueUrl(user.uid, settings.agentUrl),
+      ackUrl: getLocalAppsAckUrl(user.uid, settings.agentUrl),
+      preferredWhatsappPackage: preferredPkg,
+      pollIntervalSec: 15,
+    });
+    if (enabledNow) {
+      void pollLocalOutreachQueueNow();
+    }
+  }, [
+    user,
+    paused,
+    settings.autoSendWhatsapp,
+    settings.autoSendWhatsappBusiness,
+    settings.autoSendChannels,
+    settings.whatsappAppPreference,
+    settings.agentUrl,
+    installedLocalApps,
+  ]);
+
+  const updateLocalAutoSendChannel = useCallback(
+    async (channelId: string, enabled: boolean) => {
+      const nextChannels = {
+        ...(settingsRef.current.autoSendChannels || {}),
+        [channelId]: enabled,
+      };
+      const patch: Partial<StoredSettings> = {
+        autoSendChannels: nextChannels,
+        ...(channelId === 'whatsapp' ? { autoSendWhatsapp: enabled } : {}),
+        ...(channelId === 'whatsapp_business' ? { autoSendWhatsappBusiness: enabled } : {}),
+      };
+      setSettings((prev) => ({
+        ...prev,
+        ...patch,
+      }));
+      if (!user) return;
+      await persistPatch(patch);
+    },
+    [persistPatch, user]
   );
 
   const updateSetting = useCallback(
@@ -1033,6 +1178,10 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         settingsSaving,
         settingsError,
         updateSetting,
+        updateLocalAutoSendChannel,
+        installedLocalApps,
+        accessibilityReady,
+        refreshLocalDeviceStatus,
         saveAgentUrl,
         saveAccount,
         agentStatus,
@@ -1041,6 +1190,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         opportunities,
         emails,
         whatsappLeads,
+        localDrafts,
         dms,
         alerts,
         logs,

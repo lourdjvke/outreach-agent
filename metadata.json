@@ -1,6 +1,8 @@
 {
-  "name": "Outreach Agent",
-  "description": "Mobile and tablet tactile outreach agent for job hunting, email campaigns, outbound DMs, and WhatsApp leads.",
+  "name": "Abbadon",
+  "description": "Abbadon — autonomous outreach agent for job hunting, email campaigns, outbound local app DMs, and WhatsApp leads.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

@@ -1,8 +1,8 @@
 {
-  "appName": "Outreach Agent",
+  "appName": "Abbadon",
   "packageName": "cloud.getmach.outreachagent",
-  "versionName": "1.0.0",
-  "versionCode": 1,
+  "versionName": "1.0.5",
+  "versionCode": 5,
   "alwaysOn": true,
   "icon": {
     "url": "https://outreach-agent.getmach.cloud/icon.png",
@@ -33,13 +33,19 @@
   },
   "bridges": {
     "enabled": [
+      "storage",
+      "system",
       "notify",
       "notifications",
       "background",
       "display",
       "overlay",
       "haptics",
-      "env"
+      "env",
+      "whatsapp",
+      "localApps",
+      "accessibility",
+      "permissions"
     ]
   },
   "notify": {
@@ -48,7 +54,7 @@
     "projectSlug": "outreach-agent",
     "browserKey": "2a15e1fd37c7ce00f87bd51b4548f3c2450f4c948ff373450574a20fb41ea306",
     "pollIntervalMs": 12000,
-    "foregroundTitle": "Outreach Agent · Idle",
+    "foregroundTitle": "Abbadon · Idle",
     "foregroundBody": "Syncing live status from your workspace"
   }
 }

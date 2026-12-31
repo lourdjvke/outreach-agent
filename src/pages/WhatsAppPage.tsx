@@ -1,32 +1,38 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useOutreach } from '../context/OutreachContext';
-import type { LiveWhatsAppLead } from '../lib/workerApi';
+import { dispatchNativeWhatsApp, isMachApkRuntime } from '../lib/machNotify';
+import { type LiveWhatsAppLead } from '../lib/workerApi';
 import { buzz } from '../utils/geometry';
 
 type WhatsAppFilter = 'unattended' | 'attended' | 'all';
 
 export function WhatsAppPage() {
-  const { whatsappLeads, alerts, toggleWhatsAppAttended, resolveAlert } = useOutreach();
+  const {
+    whatsappLeads,
+    toggleWhatsAppAttended,
+    alerts,
+    resolveAlert,
+    settings,
+    installedLocalApps,
+    accessibilityReady,
+  } = useOutreach();
   const [filter, setFilter] = useState<WhatsAppFilter>('unattended');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
 
+  const inMachApk = isMachApkRuntime();
   const dupAlerts = alerts.filter((a) => !a.resolved && a.type === 'duplicate_whatsapp');
   const unattendedCount = whatsappLeads.filter((l) => !l.attended).length;
-  const attendedCount = whatsappLeads.filter((l) => Boolean(l.attended)).length;
+  const attendedCount = whatsappLeads.filter((l) => l.attended).length;
 
-  const visibleLeads = whatsappLeads.filter((lead) => {
-    if (filter === 'unattended') return !lead.attended;
-    if (filter === 'attended') return Boolean(lead.attended);
+  const visibleLeads = whatsappLeads.filter((l) => {
+    if (filter === 'unattended') return !l.attended;
+    if (filter === 'attended') return Boolean(l.attended);
     return true;
   });
 
-  useEffect(() => {
-    window.TactileGlass?.hydrateTactileColors?.(document);
-  }, [filter, visibleLeads.length]);
-
-  const handleCopy = (id: string, message: string) => {
-    navigator.clipboard?.writeText(message).then(
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard?.writeText(text).then(
       () => {
         setCopiedId(id);
         buzz('toggleOn');
@@ -38,18 +44,53 @@ export function WhatsAppPage() {
     );
   };
 
+  const resolvePreferredWaTarget = (lead: LiveWhatsAppLead): { packageName?: string; channel: string } => {
+    const installedIds = new Set(installedLocalApps.filter((a) => a.installed).map((a) => a.id));
+    if (lead.targetChannel === 'whatsapp_business' && installedIds.has('whatsapp_business')) {
+      return { packageName: 'com.whatsapp.w4b', channel: 'whatsapp_business' };
+    }
+    if (lead.targetChannel === 'whatsapp' && installedIds.has('whatsapp')) {
+      return { packageName: 'com.whatsapp', channel: 'whatsapp' };
+    }
+    if (settings.whatsappAppPreference === 'business' && installedIds.has('whatsapp_business')) {
+      return { packageName: 'com.whatsapp.w4b', channel: 'whatsapp_business' };
+    }
+    if (installedIds.has('whatsapp')) {
+      return { packageName: 'com.whatsapp', channel: 'whatsapp' };
+    }
+    if (installedIds.has('whatsapp_business')) {
+      return { packageName: 'com.whatsapp.w4b', channel: 'whatsapp_business' };
+    }
+    return { channel: 'whatsapp' };
+  };
+
   const handleSendWhatsApp = async (lead: LiveWhatsAppLead, waHref: string) => {
     if (sendingId === lead.id) return;
     setSendingId(lead.id);
     buzz('swooshUp');
+    const cleanPhone = (lead.phone || '').replace(/[^\d]/g, '');
     try {
-      if (!lead.attended) {
-        await toggleWhatsAppAttended(lead.id, true);
+      if (inMachApk && cleanPhone) {
+        const target = resolvePreferredWaTarget(lead);
+        const nativeRes = await dispatchNativeWhatsApp({
+          to: cleanPhone,
+          text: lead.message,
+          packageName: target.packageName,
+          channel: target.channel,
+          assistAutoSend: accessibilityReady,
+          returnToApp: Boolean(settings.autoSendReturnToApp),
+        });
+        if (nativeRes.ok) {
+          if (!lead.attended) {
+            await toggleWhatsAppAttended(lead.id, true).catch(() => {});
+          }
+          return;
+        }
       }
-    } catch {
-      // Proceed to WhatsApp redirect even if state sync fails transiently
-    } finally {
-      setSendingId(null);
+
+      if (!lead.attended) {
+        await toggleWhatsAppAttended(lead.id, true).catch(() => {});
+      }
       const link = document.createElement('a');
       link.href = waHref;
       link.target = '_blank';
@@ -57,7 +98,16 @@ export function WhatsAppPage() {
       document.body.appendChild(link);
       link.click();
       link.remove();
+    } finally {
+      setSendingId(null);
     }
+  };
+
+  const statusBadgeText = (lead: LiveWhatsAppLead): string => {
+    if (lead.autoSent || lead.deliveryStatus === 'auto_sent') return 'Auto-sent';
+    if (lead.deliveryStatus === 'queued' && !lead.attended) return 'Auto-send queued';
+    if (lead.attended) return 'Attended';
+    return 'Draft ready';
   };
 
   const filterTabs: { id: WhatsAppFilter; label: string; count: number }[] = [
@@ -69,7 +119,6 @@ export function WhatsAppPage() {
   return (
     <section className="oa-view wa-bare-view" aria-label="WhatsApp">
       <h2 className="tactile-color-green wa-bare-title">Business contacts</h2>
-
       <div
         className="oa-group stats-window-switch wa-filter-group"
         role="tablist"
@@ -117,7 +166,7 @@ export function WhatsAppPage() {
 
       {whatsappLeads.length === 0 ? (
         <p className="oa-empty-flat">
-          No WhatsApp leads logged yet. Drafts generated by your agent appear here with duplicate-number protection built in.
+          No WhatsApp leads logged yet. Drafts generated by Abbadon appear here with duplicate-number protection built in.
         </p>
       ) : visibleLeads.length === 0 ? (
         <p className="oa-empty-flat">
@@ -140,8 +189,7 @@ export function WhatsAppPage() {
                     <b>{lead.name}</b>
                     <small>
                       {lead.category || 'Lead'}
-                      {cleanPhone ? ` · +${cleanPhone}` : ''} ·{' '}
-                      {lead.attended ? 'Attended' : 'Draft ready'}
+                      {cleanPhone ? ` · +${cleanPhone}` : ''} · {statusBadgeText(lead)}
                     </small>
                   </div>
                   <button
@@ -173,7 +221,7 @@ export function WhatsAppPage() {
                     ) : (
                       <img src="./assets/tactile/whatsapp.svg" alt="" />
                     )}
-                    <span>{isSending ? 'Marking attended…' : 'Send on WhatsApp'}</span>
+                    <span>{isSending ? 'Sending…' : 'Send on WhatsApp'}</span>
                   </button>
                   <button
                     type="button"

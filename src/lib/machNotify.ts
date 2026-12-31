@@ -1,13 +1,12 @@
-// Hybrid Web + Mach Android APK notification client & bridge manager.
+// Hybrid Web + Mach Android APK notification & local outreach bridge manager.
 // Strictly uses window.Mach.isMachApk() / window.Mach.env.isMachApk() before executing
-// any native APK-only bridges and never fakes permission grants in Web previews.
+// any native APK-only bridges and never fakes permission grants or installed apps in Web previews.
 
 const NOTIFY_ORIGIN = 'https://notify.getmach.cloud';
 const ACCOUNT_ID = '75a80e655f62ceb9c9b94eba9dc3ae89';
 const PROJECT_SLUG = 'outreach-agent';
 const BROWSER_KEY = '2a15e1fd37c7ce00f87bd51b4548f3c2450f4c948ff373450574a20fb41ea306';
 const APP_ICON_URL = 'https://outreach-agent.getmach.cloud/icon.png';
-
 const SEEN_KEY = '__mach_notify_seen__';
 const DID_KEY = '__mach_notify_did__';
 
@@ -22,6 +21,14 @@ export interface PersistentStatusInput {
   unattendedWaCount?: number;
 }
 
+export interface DetectedLocalAppChannel {
+  id: string;
+  packageName: string;
+  name: string;
+  installed: boolean;
+  category?: string;
+}
+
 interface NotifyMessage {
   id?: string;
   title?: string;
@@ -29,6 +36,15 @@ interface NotifyMessage {
   url?: string;
   route?: string;
   data?: Record<string, unknown>;
+}
+
+interface RawLocalChannelEntry {
+  id?: string;
+  channel?: string;
+  packageName?: string;
+  name?: string;
+  installed?: boolean;
+  category?: string;
 }
 
 interface MachBridgeWindow extends Window {
@@ -62,6 +78,47 @@ interface MachBridgeWindow extends Window {
       getSubscriber?: () => Promise<Record<string, unknown> | null>;
       onMessage?: (fn: (msg: NotifyMessage) => void) => void;
     };
+    whatsapp?: {
+      getStatus?: () => Promise<{
+        personalInstalled?: boolean;
+        businessInstalled?: boolean;
+        preferredPackage?: string;
+        accessibilityRunning?: boolean;
+      }>;
+      configure?: (opts: Record<string, unknown>) => Promise<unknown> | void;
+      send?: (opts: Record<string, unknown>) => Promise<{
+        ok?: boolean;
+        status?: string;
+        channel?: string;
+        package?: string;
+        assistClickedSend?: boolean;
+        error?: string;
+      }>;
+    };
+    localApps?: {
+      listChannels?: () => Promise<{
+        channels?: RawLocalChannelEntry[];
+        accessibilityEnabled?: boolean;
+        accessibilityRunning?: boolean;
+      } | RawLocalChannelEntry[]>;
+      isInstalled?: (pkgOrAlias: string) => Promise<{ installed?: boolean; packageName?: string } | boolean>;
+      configure?: (opts: Record<string, unknown>) => Promise<unknown> | void;
+      send?: (opts: Record<string, unknown>) => Promise<{
+        ok?: boolean;
+        status?: string;
+        channel?: string;
+        packageName?: string;
+        assistClickedSend?: boolean;
+        error?: string;
+      }>;
+      pollNow?: () => Promise<unknown>;
+    };
+    accessibility?: {
+      isEnabled?: () => Promise<boolean>;
+      isRunning?: () => Promise<boolean>;
+      checkPermission?: () => Promise<{ enabled?: boolean; running?: boolean; granted?: boolean } | boolean>;
+      openSettings?: () => Promise<unknown> | void;
+    };
     haptics?: {
       impact?: (style: 'light' | 'medium' | 'heavy') => void;
       notify?: (type: 'success' | 'warning' | 'error') => void;
@@ -75,9 +132,48 @@ let cachedDeviceId = '';
 let messageHooked = false;
 let bgTickHooked = false;
 let lastForegroundCopy = {
-  title: 'Outreach Agent · Idle',
+  title: 'Abbadon · Idle',
   body: 'Syncing live status from your workspace',
 };
+
+const OUTREACH_CHANNEL_CATALOG: Array<{
+  id: string;
+  packageName: string;
+  defaultName: string;
+  category: string;
+}> = [
+  { id: 'whatsapp', packageName: 'com.whatsapp', defaultName: 'WhatsApp', category: 'messaging' },
+  { id: 'whatsapp_business', packageName: 'com.whatsapp.w4b', defaultName: 'WhatsApp Business', category: 'messaging' },
+  { id: 'linkedin', packageName: 'com.linkedin.android', defaultName: 'LinkedIn', category: 'social' },
+  { id: 'instagram', packageName: 'com.instagram.android', defaultName: 'Instagram', category: 'social' },
+  { id: 'x', packageName: 'com.twitter.android', defaultName: 'X (Twitter)', category: 'social' },
+  { id: 'facebook', packageName: 'com.facebook.katana', defaultName: 'Facebook', category: 'social' },
+  { id: 'messenger', packageName: 'com.facebook.orca', defaultName: 'Messenger', category: 'messaging' },
+  { id: 'telegram', packageName: 'org.telegram.messenger', defaultName: 'Telegram', category: 'messaging' },
+  { id: 'signal', packageName: 'org.thoughtcrime.securesms', defaultName: 'Signal', category: 'messaging' },
+  { id: 'gmail', packageName: 'com.google.android.gm', defaultName: 'Gmail', category: 'email' },
+  { id: 'sms', packageName: 'com.google.android.apps.messaging', defaultName: 'Messages (SMS)', category: 'messaging' },
+];
+
+export function normalizeChannelId(raw?: string, pkg?: string): string {
+  const p = String(pkg || '').trim().toLowerCase();
+  if (p === 'com.whatsapp') return 'whatsapp';
+  if (p === 'com.whatsapp.w4b') return 'whatsapp_business';
+  if (p === 'com.linkedin.android') return 'linkedin';
+  if (p === 'com.instagram.android') return 'instagram';
+  if (p === 'com.twitter.android') return 'x';
+  if (p === 'com.facebook.katana') return 'facebook';
+  if (p === 'com.facebook.orca') return 'messenger';
+  if (p === 'org.telegram.messenger' || p === 'org.telegram.plus') return 'telegram';
+  if (p === 'org.thoughtcrime.securesms') return 'signal';
+  if (p === 'com.google.android.gm') return 'gmail';
+  if (p === 'com.google.android.apps.messaging') return 'sms';
+  const k = String(raw || '').trim().toLowerCase();
+  if (k === 'whatsapp_personal' || k === 'wa' || k === 'personal') return 'whatsapp';
+  if (k === 'w4b' || k === 'business' || k === 'wa_business') return 'whatsapp_business';
+  if (k === 'twitter') return 'x';
+  return k;
+}
 
 export function isMachApkRuntime(): boolean {
   if (typeof window === 'undefined') return false;
@@ -98,6 +194,258 @@ export function initMachDisplay(): void {
   } catch {
     // Ignore unsupported display bridge calls
   }
+}
+
+export async function checkAccessibilityReady(): Promise<{ enabled: boolean; running: boolean }> {
+  if (!isMachApkRuntime()) return { enabled: false, running: false };
+  const w = window as MachBridgeWindow;
+  try {
+    const chk = await w.Mach?.accessibility?.checkPermission?.();
+    if (chk && typeof chk === 'object') {
+      return {
+        enabled: Boolean(chk.enabled ?? chk.granted),
+        running: Boolean(chk.running ?? chk.enabled ?? chk.granted),
+      };
+    }
+    const [en, run] = await Promise.all([
+      w.Mach?.accessibility?.isEnabled?.().catch(() => false),
+      w.Mach?.accessibility?.isRunning?.().catch(() => false),
+    ]);
+    return { enabled: Boolean(en), running: Boolean(run || en) };
+  } catch {
+    return { enabled: false, running: false };
+  }
+}
+
+export async function openDeviceAccessibilitySettings(): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  const w = window as MachBridgeWindow;
+  try {
+    await w.Mach?.accessibility?.openSettings?.();
+  } catch {
+    // Ignore if unavailable
+  }
+}
+
+export async function detectInstalledOutreachApps(): Promise<{
+  channels: DetectedLocalAppChannel[];
+  accessibilityRunning: boolean;
+}> {
+  if (!isMachApkRuntime()) {
+    return { channels: [], accessibilityRunning: false };
+  }
+  const w = window as MachBridgeWindow;
+  const map = new Map<string, DetectedLocalAppChannel>();
+  let a11yRunning = false;
+
+  try {
+    const listRes = await w.Mach?.localApps?.listChannels?.();
+    const rawList: RawLocalChannelEntry[] = Array.isArray(listRes)
+      ? listRes
+      : Array.isArray(listRes?.channels)
+      ? listRes.channels
+      : [];
+    if (listRes && !Array.isArray(listRes)) {
+      a11yRunning = Boolean(listRes.accessibilityRunning || listRes.accessibilityEnabled);
+    }
+    for (const item of rawList) {
+      const id = normalizeChannelId(item.id || item.channel, item.packageName);
+      if (!id) continue;
+      const meta = OUTREACH_CHANNEL_CATALOG.find((c) => c.id === id);
+      if (!meta) continue;
+      const existing = map.get(id);
+      const installed = Boolean(item.installed);
+      if (!existing || (!existing.installed && installed)) {
+        map.set(id, {
+          id,
+          packageName: item.packageName || meta.packageName,
+          name: item.name || meta.defaultName,
+          installed,
+          category: item.category || meta.category,
+        });
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+
+  try {
+    const waStatus = await w.Mach?.whatsapp?.getStatus?.();
+    if (waStatus) {
+      if (waStatus.accessibilityRunning) a11yRunning = true;
+      if (waStatus.personalInstalled && !map.get('whatsapp')?.installed) {
+        map.set('whatsapp', {
+          id: 'whatsapp',
+          packageName: 'com.whatsapp',
+          name: 'WhatsApp',
+          installed: true,
+          category: 'messaging',
+        });
+      }
+      if (waStatus.businessInstalled && !map.get('whatsapp_business')?.installed) {
+        map.set('whatsapp_business', {
+          id: 'whatsapp_business',
+          packageName: 'com.whatsapp.w4b',
+          name: 'WhatsApp Business',
+          installed: true,
+          category: 'messaging',
+        });
+      }
+    }
+  } catch {
+    // Ignore optional whatsapp status error
+  }
+
+  try {
+    if (!a11yRunning) {
+      const a11y = await checkAccessibilityReady();
+      a11yRunning = a11y.running || a11y.enabled;
+    }
+  } catch {
+    // Ignore
+  }
+
+  const ordered: DetectedLocalAppChannel[] = [];
+  for (const meta of OUTREACH_CHANNEL_CATALOG) {
+    const found = map.get(meta.id);
+    if (found) ordered.push(found);
+  }
+  return { channels: ordered, accessibilityRunning: a11yRunning };
+}
+
+export async function syncNativeAutoSendConfig(opts: {
+  enabled: boolean;
+  pollUrl: string;
+  ackUrl: string;
+  preferredWhatsappPackage?: string;
+  pollIntervalSec?: number;
+}): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  const w = window as MachBridgeWindow;
+  const interval = Math.max(8, Math.min(120, Number(opts.pollIntervalSec) || 15));
+  try {
+    await w.Mach?.localApps?.configure?.({
+      enabled: Boolean(opts.enabled),
+      pollUrl: opts.enabled ? opts.pollUrl : '',
+      ackUrl: opts.enabled ? opts.ackUrl : '',
+      pollIntervalSec: interval,
+    });
+  } catch {
+    // Ignore if bridge not present in older APK build
+  }
+  try {
+    await w.Mach?.whatsapp?.configure?.({
+      enabled: Boolean(opts.enabled),
+      mode: 'assist',
+      assistAutoSend: Boolean(opts.enabled),
+      preferredPackage: opts.preferredWhatsappPackage || 'com.whatsapp',
+      pollIntervalSec: interval,
+    });
+  } catch {
+    // Ignore if bridge not present in older APK build
+  }
+}
+
+export async function pollLocalOutreachQueueNow(): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  const w = window as MachBridgeWindow;
+  try {
+    await w.Mach?.localApps?.pollNow?.();
+  } catch {
+    // Ignore transient poll errors
+  }
+}
+
+export async function dispatchNativeWhatsApp(opts: {
+  to: string;
+  text: string;
+  packageName?: string;
+  channel?: string;
+  assistAutoSend?: boolean;
+  returnToApp?: boolean;
+}): Promise<{ ok: boolean; error?: string; assistClickedSend?: boolean; package?: string }> {
+  if (!isMachApkRuntime()) return { ok: false, error: 'not_mach_apk' };
+  const w = window as MachBridgeWindow;
+  try {
+    if (w.Mach?.whatsapp?.send) {
+      const res = await w.Mach.whatsapp.send({
+        to: opts.to,
+        text: opts.text,
+        packageName: opts.packageName || undefined,
+        channel: opts.channel || undefined,
+        strictPackage: Boolean(opts.packageName),
+        mode: opts.assistAutoSend ? 'assist' : 'intent',
+        assistAutoSend: Boolean(opts.assistAutoSend),
+        returnToApp: Boolean(opts.returnToApp),
+      });
+      return {
+        ok: Boolean(res?.ok),
+        error: res?.error,
+        assistClickedSend: Boolean(res?.assistClickedSend),
+        package: res?.package,
+      };
+    }
+    if (w.Mach?.localApps?.send) {
+      const res = await w.Mach.localApps.send({
+        app: opts.channel || 'whatsapp',
+        packageName: opts.packageName || undefined,
+        strictPackage: Boolean(opts.packageName),
+        to: opts.to,
+        text: opts.text,
+        mode: opts.assistAutoSend ? 'assist' : 'auto',
+        assistAutoSend: Boolean(opts.assistAutoSend),
+        returnToApp: Boolean(opts.returnToApp),
+      });
+      return {
+        ok: Boolean(res?.ok),
+        error: res?.error,
+        assistClickedSend: Boolean(res?.assistClickedSend),
+        package: res?.packageName,
+      };
+    }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'native_send_failed' };
+  }
+  return { ok: false, error: 'bridge_unavailable' };
+}
+
+export async function dispatchNativeLocalApp(opts: {
+  channel: string;
+  packageName?: string;
+  to?: string;
+  uri?: string;
+  subject?: string;
+  text: string;
+  assistAutoSend?: boolean;
+  returnToApp?: boolean;
+}): Promise<{ ok: boolean; error?: string; assistClickedSend?: boolean }> {
+  if (!isMachApkRuntime()) return { ok: false, error: 'not_mach_apk' };
+  const w = window as MachBridgeWindow;
+  try {
+    if (w.Mach?.localApps?.send) {
+      const res = await w.Mach.localApps.send({
+        app: opts.channel,
+        channel: opts.channel,
+        packageName: opts.packageName || undefined,
+        strictPackage: Boolean(opts.packageName),
+        to: opts.to || '',
+        uri: opts.uri || '',
+        subject: opts.subject || '',
+        text: opts.text,
+        mode: opts.assistAutoSend ? 'assist' : 'auto',
+        assistAutoSend: Boolean(opts.assistAutoSend),
+        returnToApp: Boolean(opts.returnToApp),
+      });
+      return {
+        ok: Boolean(res?.ok),
+        error: res?.error,
+        assistClickedSend: Boolean(res?.assistClickedSend),
+      };
+    }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'native_send_failed' };
+  }
+  return { ok: false, error: 'bridge_unavailable' };
 }
 
 function normalizePermResult(raw: unknown): PushPermissionState {
@@ -176,49 +524,38 @@ function getSeenMap(): Record<string, number> {
 }
 
 function markSeen(id: string): void {
+  if (!id) return;
   try {
     const map = getSeenMap();
     map[id] = Date.now();
-    const keys = Object.keys(map);
-    if (keys.length > 120) {
-      keys.slice(0, keys.length - 100).forEach((k) => delete map[k]);
-    }
-    window.localStorage.setItem(SEEN_KEY, JSON.stringify(map));
+    const entries = Object.entries(map).slice(-80);
+    window.localStorage.setItem(SEEN_KEY, JSON.stringify(Object.fromEntries(entries)));
   } catch {
-    // Ignore storage restriction errors in sandboxed iframes
+    // Ignore
   }
 }
 
 async function deliverLocal(msg: NotifyMessage): Promise<void> {
-  if (isMachApkRuntime()) {
-    const w = window as MachBridgeWindow;
-    try {
-      if (w.Mach?.notifications?.show) {
-        await w.Mach.notifications.show({
-          title: msg.title || 'Outreach agent',
-          body: msg.body || '',
-          route: msg.route || (typeof msg.data?.route === 'string' ? msg.data.route : '/'),
-          borderless: true,
-        });
-        return;
-      }
-    } catch {
-      // Fall through if show fails
-    }
-  }
   try {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      const n = new Notification(msg.title || 'Outreach agent', {
+    if (isMachApkRuntime()) {
+      const w = window as MachBridgeWindow;
+      await w.Mach?.notifications?.show?.({
+        title: msg.title || 'Abbadon',
         body: msg.body || '',
-        icon: './icon.png',
-        badge: './icon.png',
-        data: msg,
+        route: msg.route || '/',
+        data: msg.data || {},
+      });
+      return;
+    }
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      const n = new Notification(msg.title || 'Abbadon', {
+        body: msg.body || '',
+        icon: APP_ICON_URL,
       });
       n.onclick = () => {
         try {
           window.focus();
-          const targetRoute =
-            msg.route || (typeof msg.data?.route === 'string' ? msg.data.route : '');
+          const targetRoute = msg.route || (typeof msg.data?.route === 'string' ? msg.data.route : '');
           if (targetRoute && targetRoute.startsWith('/')) {
             window.location.hash = `#${targetRoute}`;
           }
@@ -229,7 +566,7 @@ async function deliverLocal(msg: NotifyMessage): Promise<void> {
       };
     }
   } catch {
-    // Notifications optional when unsupported or denied
+    // Notifications optional
   }
 }
 
@@ -237,9 +574,7 @@ async function registerWebSubscriber(userId: string): Promise<boolean> {
   const did = getDeviceId();
   try {
     const res = await fetch(
-      `${NOTIFY_ORIGIN}/subscribe/${encodeURIComponent(ACCOUNT_ID)}/${encodeURIComponent(
-        PROJECT_SLUG
-      )}`,
+      `${NOTIFY_ORIGIN}/subscribe/${encodeURIComponent(ACCOUNT_ID)}/${encodeURIComponent(PROJECT_SLUG)}`,
       {
         method: 'POST',
         headers: {
@@ -249,7 +584,7 @@ async function registerWebSubscriber(userId: string): Promise<boolean> {
         body: JSON.stringify({
           deviceId: did,
           userId,
-          tags: ['outreach-agent', isMachApkRuntime() ? 'mobile-apk' : 'web'],
+          tags: ['outreach-agent', 'abbadon', isMachApkRuntime() ? 'mobile-apk' : 'web'],
           platform: isMachApkRuntime() ? 'android' : 'web',
         }),
       }
@@ -264,9 +599,7 @@ async function pollNotifications(): Promise<void> {
   if (!currentUserId) return;
   try {
     const did = getDeviceId();
-    const url = `${NOTIFY_ORIGIN}/poll/${encodeURIComponent(ACCOUNT_ID)}/${encodeURIComponent(
-      PROJECT_SLUG
-    )}/${encodeURIComponent(did)}?userId=${encodeURIComponent(currentUserId)}`;
+    const url = `${NOTIFY_ORIGIN}/poll/${encodeURIComponent(ACCOUNT_ID)}/${encodeURIComponent(PROJECT_SLUG)}/${encodeURIComponent(did)}?userId=${encodeURIComponent(currentUserId)}`;
     const res = await fetch(url);
     if (!res.ok) return;
     const data = (await res.json()) as { ok?: boolean; messages?: NotifyMessage[] };
@@ -278,7 +611,7 @@ async function pollNotifications(): Promise<void> {
       await deliverLocal(msg);
     }
   } catch {
-    // Silent retry on next interval
+    // Silent retry
   }
 }
 
@@ -293,14 +626,13 @@ export function formatPersistentNotificationCopy(input: PersistentStatusInput): 
 
   if (input.paused) {
     return {
-      title: 'Outreach Agent · Paused',
+      title: 'Abbadon · Paused',
       body:
         waCount > 0
           ? `Paused · ${waCount} WhatsApp lead${waCount === 1 ? '' : 's'} waiting`
           : 'Paused · Nothing is being sent',
     };
   }
-
   if (input.state === 'running') {
     const extra =
       waCount > 0
@@ -309,20 +641,18 @@ export function formatPersistentNotificationCopy(input: PersistentStatusInput): 
         ? ` · ${openCount} alert${openCount === 1 ? '' : 's'}`
         : '';
     return {
-      title: 'Outreach Agent · Working',
+      title: 'Abbadon · Working',
       body: `${detailMsg || opMsg || 'Working through your outreach queue'}${extra}`.slice(0, 120),
     };
   }
-
   const idleSummary =
     waCount > 0
       ? `${waCount} WhatsApp lead${waCount === 1 ? '' : 's'} waiting`
       : openCount > 0
       ? `${openCount} update${openCount === 1 ? '' : 's'} need attention`
       : detailMsg || 'Waiting for the next agent run';
-
   return {
-    title: 'Outreach Agent · Idle',
+    title: 'Abbadon · Idle',
     body: idleSummary.slice(0, 120),
   };
 }
@@ -375,7 +705,6 @@ export function registerBackgroundTickWatcher(onTick: () => void): void {
 export async function requestPushPermissions(userId?: string): Promise<PushPermissionState> {
   const uid = userId || currentUserId;
   if (typeof window === 'undefined') return 'unsupported';
-
   if (isMachApkRuntime()) {
     const w = window as MachBridgeWindow;
     if (uid) configureApkNotifyBridge(uid, lastForegroundCopy);
@@ -386,7 +715,7 @@ export async function requestPushPermissions(userId?: string): Promise<PushPermi
       if (uid) {
         await w.Mach?.notify?.registerInBackground?.({
           userId: uid,
-          tags: ['outreach-agent', 'mobile-apk'],
+          tags: ['outreach-agent', 'abbadon', 'mobile-apk'],
         }).catch(() => {});
         await registerWebSubscriber(uid);
         await w.Mach?.background?.updateNotification?.(lastForegroundCopy).catch(() => {});
@@ -396,7 +725,6 @@ export async function requestPushPermissions(userId?: string): Promise<PushPermi
       return getPushPermissionStatus();
     }
   }
-
   if (typeof Notification === 'undefined') return 'unsupported';
   try {
     let perm: PushPermissionState = Notification.permission as PushPermissionState;
@@ -446,7 +774,6 @@ export async function subscribeMachNotify(
   }
   currentUserId = userId;
   initMachDisplay();
-
   if (isMachApkRuntime()) {
     const w = window as MachBridgeWindow;
     configureApkNotifyBridge(userId, lastForegroundCopy);
@@ -455,7 +782,7 @@ export async function subscribeMachNotify(
       await w.Mach?.background?.ensureUnrestricted?.().catch(() => {});
       await w.Mach?.notify?.registerInBackground?.({
         userId,
-        tags: ['outreach-agent', 'mobile-apk'],
+        tags: ['outreach-agent', 'abbadon', 'mobile-apk'],
       }).catch(() => {});
       await w.Mach?.background?.updateNotification?.(lastForegroundCopy).catch(() => {});
     } catch {
@@ -473,20 +800,16 @@ export async function subscribeMachNotify(
     ]);
     return { permission, subscribed: nativeSub || (webSub && permission === 'granted') };
   }
-
   let perm: PushPermissionState =
     typeof Notification !== 'undefined' ? (Notification.permission as PushPermissionState) : 'unsupported';
-
   if (options?.autoPrompt !== false && perm === 'default' && typeof Notification !== 'undefined') {
     try {
       perm = (await Notification.requestPermission()) as PushPermissionState;
     } catch {
-      // Browsers requiring user gesture keep 'default' until user clicks the 1-tap prompt
+      // Keep default until user interaction
     }
   }
-
   const webSub = await registerWebSubscriber(userId);
-
   if (pollTimer === null) {
     pollTimer = window.setInterval(() => {
       void pollNotifications();

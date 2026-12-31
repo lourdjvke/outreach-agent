@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { TactileRange } from '../components/TactileRange';
 import { useOutreach } from '../context/OutreachContext';
-import { isMachApkRuntime, openSystemNotificationSettings } from '../lib/machNotify';
+import {
+  isMachApkRuntime,
+  openDeviceAccessibilitySettings,
+  openSystemNotificationSettings,
+} from '../lib/machNotify';
 import { getGuideUrl, sendTestNotificationApi } from '../lib/workerApi';
 import { buzz } from '../utils/geometry';
 
@@ -24,6 +28,10 @@ export function SettingsPage() {
     settingsSaving,
     settingsError,
     updateSetting,
+    updateLocalAutoSendChannel,
+    installedLocalApps,
+    accessibilityReady,
+    refreshLocalDeviceStatus,
     saveAgentUrl,
     saveAccount,
     dreamHireData,
@@ -39,6 +47,28 @@ export function SettingsPage() {
   } = useOutreach();
 
   const inMachApk = isMachApkRuntime();
+  const [scanningApps, setScanningApps] = useState(false);
+  const installedOutreachList = installedLocalApps.filter((a) => a.installed);
+  const hasWaPersonal = installedOutreachList.some((a) => a.id === 'whatsapp');
+  const hasWaBusiness = installedOutreachList.some((a) => a.id === 'whatsapp_business');
+  const isChannelAutoOn = (chId: string): boolean => {
+    if (chId === 'whatsapp') {
+      return Boolean(settings.autoSendWhatsapp || settings.autoSendChannels?.whatsapp);
+    }
+    if (chId === 'whatsapp_business') {
+      return Boolean(settings.autoSendWhatsappBusiness || settings.autoSendChannels?.whatsapp_business);
+    }
+    return Boolean(settings.autoSendChannels?.[chId]);
+  };
+  const handleRescanApps = async () => {
+    setScanningApps(true);
+    buzz('detent');
+    try {
+      await refreshLocalDeviceStatus();
+    } finally {
+      setScanningApps(false);
+    }
+  };
   const pushLiveInApk =
     inMachApk &&
     settings.sendNotifications &&
@@ -578,6 +608,133 @@ export function SettingsPage() {
       </div>
 
       <div className="oa-col">
+        {inMachApk && (
+          <div className="oa-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <h2 className="tactile-color-green" style={{ margin: 0 }}>Device Auto-Send</h2>
+              <button
+                type="button"
+                className="settings-signout-btn"
+                disabled={scanningApps}
+                onClick={() => void handleRescanApps()}
+              >
+                {scanningApps ? 'Scanning…' : 'Rescan apps'}
+              </button>
+            </div>
+            <p>
+              Toggle which installed apps send Cloud drafts automatically in the background vs holding them as draft-only.
+            </p>
+            {!accessibilityReady ? (
+              <button
+                type="button"
+                className="notif-enable-btn"
+                style={{ marginBottom: 14 }}
+                onClick={() => {
+                  buzz('detent');
+                  void openDeviceAccessibilitySettings();
+                }}
+              >
+                <span className="ms">accessibility_new</span>
+                <span>Enable Android Accessibility for background send</span>
+              </button>
+            ) : (
+              <div
+                className="oa-alert-banner"
+                style={{ marginBottom: 14, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
+              >
+                <span className="ms tactile-color-green">verified_user</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b>Accessibility active</b>
+                  <small>Hands-free foreground &amp; background send ready for enabled apps</small>
+                </div>
+              </div>
+            )}
+
+            {hasWaPersonal && hasWaBusiness && (
+              <div style={{ marginBottom: 14 }}>
+                <small style={{ display: 'block', marginBottom: 6, opacity: 0.78, fontWeight: 600 }}>
+                  Preferred WhatsApp app
+                </small>
+                <div className="oa-group stats-window-switch" role="radiogroup" aria-label="Preferred WhatsApp app">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={(settings.whatsappAppPreference || 'personal') === 'personal'}
+                    className={(settings.whatsappAppPreference || 'personal') === 'personal' ? 'on' : ''}
+                    onClick={() => {
+                      buzz('toggleOn');
+                      void updateSetting('whatsappAppPreference', 'personal');
+                    }}
+                  >
+                    WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.whatsappAppPreference === 'business'}
+                    className={settings.whatsappAppPreference === 'business' ? 'on' : ''}
+                    onClick={() => {
+                      buzz('toggleOn');
+                      void updateSetting('whatsappAppPreference', 'business');
+                    }}
+                  >
+                    WA Business
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {installedOutreachList.length === 0 ? (
+              <p className="oa-empty-card">
+                No supported outreach apps detected yet on this device. Install WhatsApp, WhatsApp Business, LinkedIn, Instagram, or X and tap Rescan apps.
+              </p>
+            ) : (
+              <div className="oa-list">
+                {installedOutreachList.map((app) => {
+                  const enabled = isChannelAutoOn(app.id);
+                  return (
+                    <label className="tog" key={app.id}>
+                      <span>
+                        <b>{app.name}</b>
+                        <small>
+                          {enabled
+                            ? 'Auto-send ON · sends Cloud drafts automatically'
+                            : 'Draft only · saves draft for manual review'}
+                        </small>
+                      </span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={enabled}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          buzz(next ? 'toggleOn' : 'detent');
+                          void updateLocalAutoSendChannel(app.id, next);
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+                <label className="tog">
+                  <span>
+                    <b>Return to Abbadon after send</b>
+                    <small>Bring Abbadon back when an assisted foreground send finishes</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={Boolean(settings.autoSendReturnToApp)}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      buzz(next ? 'toggleOn' : 'detent');
+                      void updateSetting('autoSendReturnToApp', next);
+                    }}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
         <div className="oa-card">
           <h2>Permissions</h2>
           <div className="oa-list">

@@ -64,6 +64,13 @@ export interface StoredSettings {
   saveDrafts: boolean;
   dailyLimit: number;
   followupWait: number;
+  autoSendWhatsapp?: boolean;
+  autoSendWhatsappBusiness?: boolean;
+  whatsappAppPreference?: 'personal' | 'business';
+  autoSendChannels?: Record<string, boolean>;
+  installedLocalChannels?: string[];
+  accessibilityEnabled?: boolean;
+  autoSendReturnToApp?: boolean;
   updatedAt?: number;
 }
 
@@ -98,6 +105,13 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   saveDrafts: true,
   dailyLimit: 40,
   followupWait: 3,
+  autoSendWhatsapp: false,
+  autoSendWhatsappBusiness: false,
+  whatsappAppPreference: 'personal',
+  autoSendChannels: {},
+  installedLocalChannels: [],
+  accessibilityEnabled: false,
+  autoSendReturnToApp: false,
 };
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {

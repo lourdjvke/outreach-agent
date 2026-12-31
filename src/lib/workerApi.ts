@@ -115,8 +115,34 @@ export interface LiveWhatsAppLead {
   attended?: boolean;
   attendedAt?: number;
   handoffNote?: string;
+  deliveryMode?: 'auto_send' | 'draft_only' | string;
+  deliveryStatus?: string;
+  targetChannel?: string;
+  targetPackage?: string;
+  autoSent?: boolean;
+  lastError?: string;
   loggedAt?: number;
   createdAt?: number;
+}
+
+export interface LiveLocalOutreachDraft {
+  id: string;
+  name: string;
+  channel: string;
+  packageName?: string;
+  to?: string;
+  uri?: string;
+  subject?: string;
+  message: string;
+  opportunityId?: string;
+  deliveryMode?: 'auto_send' | 'draft_only' | string;
+  deliveryStatus?: string;
+  status?: string;
+  autoSent?: boolean;
+  sentPackage?: string;
+  lastError?: string;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface LiveDmRecord {
@@ -191,6 +217,7 @@ export interface DashboardPayload {
   opportunities: LiveOpportunity[];
   emails: LiveEmailRecord[];
   whatsapp: LiveWhatsAppLead[];
+  localDrafts?: LiveLocalOutreachDraft[];
   dms: LiveDmRecord[];
   alerts: LiveAlertRecord[];
   logs: LiveLogRecord[];
@@ -209,6 +236,14 @@ export function resolveWorkerBase(customAgentUrl?: string): string {
 
 export function getGuideUrl(uid: string, customAgentUrl?: string): string {
   return `${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/guide`;
+}
+
+export function getLocalAppsQueueUrl(uid: string, customAgentUrl?: string): string {
+  return `${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/local-apps/queue`;
+}
+
+export function getLocalAppsAckUrl(uid: string, customAgentUrl?: string): string {
+  return `${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/local-apps/queue/ack`;
 }
 
 async function authHeaders(): Promise<Record<string, string>> {

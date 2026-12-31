@@ -101,10 +101,6 @@ export function SettingsPage() {
   const [guideCopied, setGuideCopied] = useState(false);
   const [notifyBtnLabel, setNotifyBtnLabel] = useState('Send test alert');
   const [signingOut, setSigningOut] = useState(false);
-  const [showWaCloud, setShowWaCloud] = useState(false);
-  const [cloudPhoneDraft, setCloudPhoneDraft] = useState(settings.waCloudPhoneId || '');
-  const [cloudTokenDraft, setCloudTokenDraft] = useState(settings.waCloudToken || '');
-  const [cloudSaveLabel, setCloudSaveLabel] = useState('Save Cloud API');
 
   useEffect(() => {
     setAgentDraft(settings.agentUrl);
@@ -113,11 +109,6 @@ export function SettingsPage() {
   useEffect(() => {
     setGmailDraft(settings.gmail);
   }, [settings.gmail]);
-
-  useEffect(() => {
-    setCloudPhoneDraft(settings.waCloudPhoneId || '');
-    setCloudTokenDraft(settings.waCloudToken || '');
-  }, [settings.waCloudPhoneId, settings.waCloudToken]);
 
   useEffect(() => {
     setDreamHireDraft(dreamHireData.text || '');
@@ -633,7 +624,7 @@ export function SettingsPage() {
               </button>
             </div>
             <p>
-              Toggle installed apps between Auto-send and Draft only. Active notification replies &amp; Cloud API send silently without opening WhatsApp; cold personal/Business outbound opens your chosen app directly, auto-taps Send, and returns here.
+              Toggle installed apps between Auto-send and Draft only. When enabled, AI commands wake your phone (even if lying down with screen off), open your chosen app directly, auto-tap Send via Accessibility, and return right back to Abbadon.
             </p>
 
             {!accessibilityReady ? (
@@ -763,65 +754,17 @@ export function SettingsPage() {
                   <input
                     type="checkbox"
                     role="switch"
-                    checked={settings.autoSendReturnToApp ?? true}
+                    checked={settings.autoSendReturnAfter !== false}
                     onChange={(e) => {
                       const next = e.target.checked;
                       buzz(next ? 'toggleOn' : 'detent');
-                      void updateSetting('autoSendReturnToApp', next);
+                      void updateSetting('autoSendReturnAfter', next);
                     }}
                   />
                 </label>
               </div>
             )}
 
-            <div style={{ marginTop: 14 }}>
-              <button
-                type="button"
-                className="settings-signout-btn"
-                onClick={() => {
-                  buzz('detent');
-                  setShowWaCloud((prev) => !prev);
-                }}
-              >
-                {showWaCloud ? 'Hide Silent Cloud API' : settings.waCloudPhoneId && settings.waCloudToken ? 'Silent WhatsApp Cloud API · Configured' : 'Optional: Meta WhatsApp Cloud API (Zero-Open Cold Send)'}
-              </button>
-              {showWaCloud && (
-                <div className="oa-form" style={{ marginTop: 10 }}>
-                  <label className="field">
-                    <span>Phone Number ID</span>
-                    <input
-                      type="text"
-                      value={cloudPhoneDraft}
-                      onChange={(e) => setCloudPhoneDraft(e.target.value)}
-                      placeholder="123456789012345"
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Permanent Access Token</span>
-                    <input
-                      type="password"
-                      value={cloudTokenDraft}
-                      onChange={(e) => setCloudTokenDraft(e.target.value)}
-                      placeholder="EAAG..."
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="cta tc tactile-bg-green"
-                    onClick={async () => {
-                      setCloudSaveLabel('Saving…');
-                      buzz('toggleOn');
-                      await updateSetting('waCloudPhoneId', cloudPhoneDraft.trim());
-                      await updateSetting('waCloudToken', cloudTokenDraft.trim());
-                      setCloudSaveLabel('Saved');
-                      window.setTimeout(() => setCloudSaveLabel('Save Cloud API'), 2000);
-                    }}
-                  >
-                    <span>{cloudSaveLabel}</span>
-                  </button>
-                </div>
-              )}
-            </div>
           </div>
         )}
         <div className="oa-card">

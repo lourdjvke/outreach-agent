@@ -891,10 +891,8 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       pollUrl: getLocalAppsQueueUrl(user.uid, settings.agentUrl),
       ackUrl: getLocalAppsAckUrl(user.uid, settings.agentUrl),
       preferredWhatsappPackage: preferredPkg,
-      pollIntervalSec: 15,
-      returnToApp: settings.autoSendReturnToApp ?? true,
-      cloudPhoneNumberId: settings.waCloudPhoneId || '',
-      cloudAccessToken: settings.waCloudToken || '',
+      pollIntervalSec: 10,
+      returnToApp: settings.autoSendReturnAfter !== false,
     });
     if (enabledNow) {
       void pollLocalOutreachQueueNow();
@@ -906,9 +904,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     settings.autoSendWhatsappBusiness,
     settings.autoSendChannels,
     settings.whatsappAppPreference,
-    settings.autoSendReturnToApp,
-    settings.waCloudPhoneId,
-    settings.waCloudToken,
+    settings.autoSendReturnAfter,
     settings.agentUrl,
     installedLocalApps,
   ]);

@@ -83,9 +83,7 @@ export function WhatsAppPage() {
           channel: target.channel,
           preferReply: true,
           assistAutoSend: accessibilityReady,
-          returnToApp: settings.autoSendReturnToApp ?? true,
-          cloudPhoneNumberId: settings.waCloudPhoneId,
-          cloudAccessToken: settings.waCloudToken,
+          returnToApp: settings.autoSendReturnAfter !== false,
         });
         if (nativeRes.ok) {
           if (!lead.attended) {
@@ -93,8 +91,7 @@ export function WhatsAppPage() {
           }
           if (nativeRes.status === 'sent_local_reply') {
             setDispatchNotice({ type: 'ok', text: `Replied silently to ${lead.name} in background without opening WhatsApp.` });
-          } else if (nativeRes.status === 'sent_cloud_api') {
-            setDispatchNotice({ type: 'ok', text: `Sent silently to ${lead.name} via WhatsApp Cloud API.` });
+
           } else {
             const appLabel = (nativeRes.package || target.packageName) === 'com.whatsapp.w4b' ? 'WhatsApp Business' : 'WhatsApp';
             setDispatchNotice({

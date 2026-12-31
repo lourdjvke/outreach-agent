@@ -70,9 +70,7 @@ export interface StoredSettings {
   autoSendChannels?: Record<string, boolean>;
   installedLocalChannels?: string[];
   accessibilityEnabled?: boolean;
-  autoSendReturnToApp?: boolean;
-  waCloudPhoneId?: string;
-  waCloudToken?: string;
+  autoSendReturnAfter?: boolean;
   updatedAt?: number;
 }
 
@@ -113,9 +111,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   autoSendChannels: {},
   installedLocalChannels: [],
   accessibilityEnabled: false,
-  autoSendReturnToApp: true,
-  waCloudPhoneId: '',
-  waCloudToken: '',
+  autoSendReturnAfter: true,
 };
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {

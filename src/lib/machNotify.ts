@@ -380,14 +380,11 @@ export async function syncNativeAutoSendConfig(opts: {
   preferredWhatsappPackage?: string;
   pollIntervalSec?: number;
   returnToApp?: boolean;
-  cloudPhoneNumberId?: string;
-  cloudAccessToken?: string;
 }): Promise<void> {
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
-  const interval = Math.max(8, Math.min(120, Number(opts.pollIntervalSec) || 15));
+  const interval = Math.max(5, Math.min(120, Number(opts.pollIntervalSec) || 10));
   const useBiz = opts.preferredWhatsappPackage === 'com.whatsapp.w4b';
-  const hasCloud = Boolean(opts.cloudPhoneNumberId?.trim() && opts.cloudAccessToken?.trim());
   try {
     await w.Mach?.localApps?.configure?.({
       enabled: Boolean(opts.enabled),
@@ -401,17 +398,12 @@ export async function syncNativeAutoSendConfig(opts: {
   try {
     await w.Mach?.whatsapp?.configure?.({
       enabled: Boolean(opts.enabled),
-      mode: hasCloud ? 'cloud' : 'assist',
+      mode: 'assist',
       assistAutoSend: Boolean(opts.enabled),
       useBusinessApp: useBiz,
       returnToApp: opts.returnToApp ?? true,
+      clearCloud: true,
       preferredPackage: opts.preferredWhatsappPackage || 'com.whatsapp',
-      ...(hasCloud
-        ? {
-            cloudPhoneNumberId: opts.cloudPhoneNumberId!.trim(),
-            cloudAccessToken: opts.cloudAccessToken!.trim(),
-          }
-        : {}),
       pollIntervalSec: interval,
     });
   } catch {
@@ -438,12 +430,9 @@ export async function dispatchNativeWhatsApp(opts: {
   preferReply?: boolean;
   assistAutoSend?: boolean;
   returnToApp?: boolean;
-  cloudPhoneNumberId?: string;
-  cloudAccessToken?: string;
 }): Promise<{ ok: boolean; error?: string; assistClickedSend?: boolean; package?: string; mode?: string; status?: string }> {
   if (!isMachApkRuntime()) return { ok: false, error: 'not_mach_apk' };
   const w = window as MachBridgeWindow;
-  const hasCloud = Boolean(opts.cloudPhoneNumberId?.trim() && opts.cloudAccessToken?.trim());
   try {
     if (w.Mach?.whatsapp?.send) {
       const res = await w.Mach.whatsapp.send({
@@ -454,15 +443,9 @@ export async function dispatchNativeWhatsApp(opts: {
         channel: opts.channel || undefined,
         strictPackage: Boolean(opts.packageName),
         preferReply: opts.preferReply ?? true,
-        mode: hasCloud ? 'cloud' : opts.assistAutoSend ? 'assist' : 'intent',
+        mode: opts.assistAutoSend ? 'assist' : 'intent',
         assistAutoSend: Boolean(opts.assistAutoSend),
         returnToApp: opts.returnToApp ?? true,
-        ...(hasCloud
-          ? {
-              cloudPhoneNumberId: opts.cloudPhoneNumberId!.trim(),
-              cloudAccessToken: opts.cloudAccessToken!.trim(),
-            }
-          : {}),
       });
       return {
         ok: Boolean(res?.ok),

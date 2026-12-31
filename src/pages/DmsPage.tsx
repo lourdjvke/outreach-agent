@@ -47,7 +47,7 @@ export function DmsPage() {
           text: draft.message,
           preferReply: true,
           assistAutoSend: accessibilityReady,
-          returnToApp: settings.autoSendReturnToApp ?? true,
+          returnToApp: settings.autoSendReturnAfter !== false,
         });
         if (res.ok) return;
       }

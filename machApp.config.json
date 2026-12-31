@@ -1,8 +1,8 @@
 {
   "appName": "Abbadon",
   "packageName": "cloud.getmach.outreachagent",
-  "versionName": "1.0.5",
-  "versionCode": 5,
+  "versionName": "1.0.6",
+  "versionCode": 8,
   "alwaysOn": true,
   "icon": {
     "url": "https://outreach-agent.getmach.cloud/icon.png",

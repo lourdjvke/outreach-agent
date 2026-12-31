@@ -41,11 +41,13 @@ export function DmsPage() {
           channel: draft.channel,
           packageName: draft.packageName,
           to: draft.to,
+          sender: draft.to,
           uri: draft.uri,
           subject: draft.subject,
           text: draft.message,
+          preferReply: true,
           assistAutoSend: accessibilityReady,
-          returnToApp: Boolean(settings.autoSendReturnToApp),
+          returnToApp: settings.autoSendReturnToApp ?? true,
         });
         if (res.ok) return;
       }

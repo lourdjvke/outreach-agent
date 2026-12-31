@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
 import { dispatchNativeWhatsApp, isMachApkRuntime } from '../lib/machNotify';
 import { type LiveWhatsAppLead } from '../lib/workerApi';
@@ -19,6 +20,7 @@ export function WhatsAppPage() {
   const [filter, setFilter] = useState<WhatsAppFilter>('unattended');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [dispatchNotice, setDispatchNotice] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null);
 
   const inMachApk = isMachApkRuntime();
   const dupAlerts = alerts.filter((a) => !a.resolved && a.type === 'duplicate_whatsapp');
@@ -67,6 +69,7 @@ export function WhatsAppPage() {
   const handleSendWhatsApp = async (lead: LiveWhatsAppLead, waHref: string) => {
     if (sendingId === lead.id) return;
     setSendingId(lead.id);
+    setDispatchNotice(null);
     buzz('swooshUp');
     const cleanPhone = (lead.phone || '').replace(/[^\d]/g, '');
     try {
@@ -74,18 +77,42 @@ export function WhatsAppPage() {
         const target = resolvePreferredWaTarget(lead);
         const nativeRes = await dispatchNativeWhatsApp({
           to: cleanPhone,
+          sender: lead.name,
           text: lead.message,
           packageName: target.packageName,
           channel: target.channel,
+          preferReply: true,
           assistAutoSend: accessibilityReady,
-          returnToApp: Boolean(settings.autoSendReturnToApp),
+          returnToApp: settings.autoSendReturnToApp ?? true,
+          cloudPhoneNumberId: settings.waCloudPhoneId,
+          cloudAccessToken: settings.waCloudToken,
         });
         if (nativeRes.ok) {
           if (!lead.attended) {
             await toggleWhatsAppAttended(lead.id, true).catch(() => {});
           }
+          if (nativeRes.status === 'sent_local_reply') {
+            setDispatchNotice({ type: 'ok', text: `Replied silently to ${lead.name} in background without opening WhatsApp.` });
+          } else if (nativeRes.status === 'sent_cloud_api') {
+            setDispatchNotice({ type: 'ok', text: `Sent silently to ${lead.name} via WhatsApp Cloud API.` });
+          } else {
+            const appLabel = (nativeRes.package || target.packageName) === 'com.whatsapp.w4b' ? 'WhatsApp Business' : 'WhatsApp';
+            setDispatchNotice({
+              type: 'ok',
+              text: nativeRes.assistClickedSend
+                ? `Auto-sent via ${appLabel}.`
+                : `Opened directly in ${appLabel}. Enable Android Accessibility in Settings for auto-tap Send.`,
+            });
+          }
           return;
         }
+        setDispatchNotice({
+          type: 'warn',
+          text: nativeRes.error === 'requested_whatsapp_app_not_installed'
+            ? 'Selected WhatsApp app is not installed. Pick your installed app in Settings -> Device Auto-Send.'
+            : `Could not dispatch directly (${nativeRes.error || 'bridge_error'}). Check permissions in Settings -> Device Auto-Send.`,
+        });
+        return;
       }
 
       if (!lead.attended) {
@@ -143,6 +170,26 @@ export function WhatsAppPage() {
           );
         })}
       </div>
+
+      {dispatchNotice && (
+        <div
+          className="oa-alert-banner"
+          role="status"
+          style={dispatchNotice.type === 'ok' ? { background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' } : undefined}
+        >
+          <span className={dispatchNotice.type === 'ok' ? 'ms tactile-color-green' : 'ms'}>
+            {dispatchNotice.type === 'ok' ? 'check_circle' : 'settings'}
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <small>{dispatchNotice.text}</small>
+          </div>
+          {dispatchNotice.type === 'warn' && (
+            <Link to="/settings" className="settings-signout-btn" onClick={() => buzz('detent')}>
+              Settings
+            </Link>
+          )}
+        </div>
+      )}
 
       {dupAlerts.length > 0 && (
         <div className="oa-alert-banner" role="alert">

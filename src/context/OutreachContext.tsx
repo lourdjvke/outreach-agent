@@ -149,6 +149,7 @@ interface OutreachContextValue {
   updateLocalAutoSendChannel: (channelId: string, enabled: boolean) => Promise<void>;
   installedLocalApps: DetectedLocalAppChannel[];
   accessibilityReady: boolean;
+  listenerReady: boolean;
   refreshLocalDeviceStatus: () => Promise<void>;
   saveAgentUrl: (url: string) => Promise<void>;
   saveAccount: (gmail: string, appPassword: string) => Promise<void>;
@@ -389,6 +390,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [dms, setDms] = useState<LiveDmRecord[]>([]);
   const [installedLocalApps, setInstalledLocalApps] = useState<DetectedLocalAppChannel[]>([]);
   const [accessibilityReady, setAccessibilityReady] = useState(false);
+  const [listenerReady, setListenerReady] = useState(false);
   const [alerts, setAlerts] = useState<LiveAlertRecord[]>([]);
   const [logs, setLogs] = useState<LiveLogRecord[]>([]);
   const [contacts, setContacts] = useState<LiveContactRecord[]>([]);
@@ -804,6 +806,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       const detected = await detectInstalledOutreachApps();
       setInstalledLocalApps(detected.channels);
       setAccessibilityReady(detected.accessibilityRunning);
+      setListenerReady(detected.listenerRunning);
       const installedIds = detected.channels.filter((c) => c.installed).map((c) => c.id);
       if (user) {
         const prevIds = Array.isArray(settingsRef.current.installedLocalChannels)
@@ -889,6 +892,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       ackUrl: getLocalAppsAckUrl(user.uid, settings.agentUrl),
       preferredWhatsappPackage: preferredPkg,
       pollIntervalSec: 15,
+      returnToApp: settings.autoSendReturnToApp ?? true,
+      cloudPhoneNumberId: settings.waCloudPhoneId || '',
+      cloudAccessToken: settings.waCloudToken || '',
     });
     if (enabledNow) {
       void pollLocalOutreachQueueNow();
@@ -900,6 +906,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     settings.autoSendWhatsappBusiness,
     settings.autoSendChannels,
     settings.whatsappAppPreference,
+    settings.autoSendReturnToApp,
+    settings.waCloudPhoneId,
+    settings.waCloudToken,
     settings.agentUrl,
     installedLocalApps,
   ]);
@@ -1181,6 +1190,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         updateLocalAutoSendChannel,
         installedLocalApps,
         accessibilityReady,
+        listenerReady,
         refreshLocalDeviceStatus,
         saveAgentUrl,
         saveAccount,

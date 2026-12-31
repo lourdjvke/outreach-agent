@@ -82,6 +82,8 @@ interface MachBridgeWindow extends Window {
       getStatus?: () => Promise<{
         personalInstalled?: boolean;
         businessInstalled?: boolean;
+        whatsappInstalled?: boolean;
+        whatsappBusinessInstalled?: boolean;
         preferredPackage?: string;
         accessibilityRunning?: boolean;
       }>;
@@ -89,6 +91,7 @@ interface MachBridgeWindow extends Window {
       send?: (opts: Record<string, unknown>) => Promise<{
         ok?: boolean;
         status?: string;
+        mode?: string;
         channel?: string;
         package?: string;
         assistClickedSend?: boolean;
@@ -96,16 +99,22 @@ interface MachBridgeWindow extends Window {
       }>;
     };
     localApps?: {
+      checkPermission?: () => Promise<{ ok?: boolean; granted?: boolean; listenerEnabled?: boolean; listenerRunning?: boolean }>;
+      requestPermission?: () => Promise<unknown>;
+      openListenerSettings?: () => Promise<unknown>;
+      openAccessibilitySettings?: () => Promise<unknown>;
       listChannels?: () => Promise<{
         channels?: RawLocalChannelEntry[];
         accessibilityEnabled?: boolean;
         accessibilityRunning?: boolean;
+        notificationListenerRunning?: boolean;
       } | RawLocalChannelEntry[]>;
       isInstalled?: (pkgOrAlias: string) => Promise<{ installed?: boolean; packageName?: string } | boolean>;
       configure?: (opts: Record<string, unknown>) => Promise<unknown> | void;
       send?: (opts: Record<string, unknown>) => Promise<{
         ok?: boolean;
         status?: string;
+        mode?: string;
         channel?: string;
         packageName?: string;
         assistClickedSend?: boolean;
@@ -177,9 +186,9 @@ export function normalizeChannelId(raw?: string, pkg?: string): string {
 
 export function isMachApkRuntime(): boolean {
   if (typeof window === 'undefined') return false;
-  const w = window as MachBridgeWindow;
+  const w = window as MachBridgeWindow & { MachBridge?: unknown };
   try {
-    return Boolean(w.Mach?.isMachApk?.() || w.Mach?.env?.isMachApk?.());
+    return Boolean(w.MachBridge || w.Mach?.isMachApk?.() || w.Mach?.env?.isMachApk?.());
   } catch {
     return false;
   }
@@ -221,7 +230,51 @@ export async function openDeviceAccessibilitySettings(): Promise<void> {
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
   try {
-    await w.Mach?.accessibility?.openSettings?.();
+    if (w.Mach?.accessibility?.openSettings) {
+      await w.Mach.accessibility.openSettings();
+      return;
+    }
+    await w.Mach?.localApps?.openAccessibilitySettings?.();
+  } catch {
+    // Ignore if unavailable
+  }
+}
+
+export async function checkNotificationListenerReady(): Promise<{ enabled: boolean; running: boolean }> {
+  if (!isMachApkRuntime()) return { enabled: false, running: false };
+  const w = window as MachBridgeWindow;
+  try {
+    const lp = await w.Mach?.localApps?.checkPermission?.();
+    if (lp && typeof lp === 'object') {
+      const enabled = Boolean(lp.listenerEnabled ?? lp.granted ?? lp.listenerRunning);
+      const running = Boolean(lp.listenerRunning ?? lp.granted ?? lp.listenerEnabled);
+      if (enabled || running) return { enabled, running };
+    }
+    const np = await w.Mach?.notifications?.checkPermission?.() as { listenerEnabled?: boolean; listenerRunning?: boolean } | undefined;
+    if (np && typeof np === 'object') {
+      return {
+        enabled: Boolean(np.listenerEnabled ?? np.listenerRunning),
+        running: Boolean(np.listenerRunning ?? np.listenerEnabled),
+      };
+    }
+  } catch {
+    // Ignore permission lookup errors
+  }
+  return { enabled: false, running: false };
+}
+
+export async function openDeviceListenerSettings(): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  const w = window as MachBridgeWindow;
+  try {
+    if (w.Mach?.localApps?.openListenerSettings) {
+      await w.Mach.localApps.openListenerSettings();
+      return;
+    }
+    if (w.Mach?.localApps?.requestPermission) {
+      await w.Mach.localApps.requestPermission();
+      return;
+    }
   } catch {
     // Ignore if unavailable
   }
@@ -230,13 +283,15 @@ export async function openDeviceAccessibilitySettings(): Promise<void> {
 export async function detectInstalledOutreachApps(): Promise<{
   channels: DetectedLocalAppChannel[];
   accessibilityRunning: boolean;
+  listenerRunning: boolean;
 }> {
   if (!isMachApkRuntime()) {
-    return { channels: [], accessibilityRunning: false };
+    return { channels: [], accessibilityRunning: false, listenerRunning: false };
   }
   const w = window as MachBridgeWindow;
   const map = new Map<string, DetectedLocalAppChannel>();
   let a11yRunning = false;
+  let listenerRunning = false;
 
   try {
     const listRes = await w.Mach?.localApps?.listChannels?.();
@@ -247,6 +302,7 @@ export async function detectInstalledOutreachApps(): Promise<{
       : [];
     if (listRes && !Array.isArray(listRes)) {
       a11yRunning = Boolean(listRes.accessibilityRunning || listRes.accessibilityEnabled);
+      listenerRunning = Boolean(listRes.notificationListenerRunning);
     }
     for (const item of rawList) {
       const id = normalizeChannelId(item.id || item.channel, item.packageName);
@@ -273,7 +329,9 @@ export async function detectInstalledOutreachApps(): Promise<{
     const waStatus = await w.Mach?.whatsapp?.getStatus?.();
     if (waStatus) {
       if (waStatus.accessibilityRunning) a11yRunning = true;
-      if (waStatus.personalInstalled && !map.get('whatsapp')?.installed) {
+      const personalOk = Boolean(waStatus.personalInstalled ?? waStatus.whatsappInstalled);
+      const businessOk = Boolean(waStatus.businessInstalled ?? waStatus.whatsappBusinessInstalled);
+      if (personalOk && !map.get('whatsapp')?.installed) {
         map.set('whatsapp', {
           id: 'whatsapp',
           packageName: 'com.whatsapp',
@@ -282,7 +340,7 @@ export async function detectInstalledOutreachApps(): Promise<{
           category: 'messaging',
         });
       }
-      if (waStatus.businessInstalled && !map.get('whatsapp_business')?.installed) {
+      if (businessOk && !map.get('whatsapp_business')?.installed) {
         map.set('whatsapp_business', {
           id: 'whatsapp_business',
           packageName: 'com.whatsapp.w4b',
@@ -297,10 +355,12 @@ export async function detectInstalledOutreachApps(): Promise<{
   }
 
   try {
-    if (!a11yRunning) {
-      const a11y = await checkAccessibilityReady();
-      a11yRunning = a11y.running || a11y.enabled;
-    }
+    const [a11y, lp] = await Promise.all([
+      !a11yRunning ? checkAccessibilityReady() : Promise.resolve({ enabled: true, running: true }),
+      !listenerRunning ? checkNotificationListenerReady() : Promise.resolve({ enabled: true, running: true }),
+    ]);
+    if (a11y.running || a11y.enabled) a11yRunning = true;
+    if (lp.running || lp.enabled) listenerRunning = true;
   } catch {
     // Ignore
   }
@@ -310,7 +370,7 @@ export async function detectInstalledOutreachApps(): Promise<{
     const found = map.get(meta.id);
     if (found) ordered.push(found);
   }
-  return { channels: ordered, accessibilityRunning: a11yRunning };
+  return { channels: ordered, accessibilityRunning: a11yRunning, listenerRunning };
 }
 
 export async function syncNativeAutoSendConfig(opts: {
@@ -319,10 +379,15 @@ export async function syncNativeAutoSendConfig(opts: {
   ackUrl: string;
   preferredWhatsappPackage?: string;
   pollIntervalSec?: number;
+  returnToApp?: boolean;
+  cloudPhoneNumberId?: string;
+  cloudAccessToken?: string;
 }): Promise<void> {
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
   const interval = Math.max(8, Math.min(120, Number(opts.pollIntervalSec) || 15));
+  const useBiz = opts.preferredWhatsappPackage === 'com.whatsapp.w4b';
+  const hasCloud = Boolean(opts.cloudPhoneNumberId?.trim() && opts.cloudAccessToken?.trim());
   try {
     await w.Mach?.localApps?.configure?.({
       enabled: Boolean(opts.enabled),
@@ -336,9 +401,17 @@ export async function syncNativeAutoSendConfig(opts: {
   try {
     await w.Mach?.whatsapp?.configure?.({
       enabled: Boolean(opts.enabled),
-      mode: 'assist',
+      mode: hasCloud ? 'cloud' : 'assist',
       assistAutoSend: Boolean(opts.enabled),
+      useBusinessApp: useBiz,
+      returnToApp: opts.returnToApp ?? true,
       preferredPackage: opts.preferredWhatsappPackage || 'com.whatsapp',
+      ...(hasCloud
+        ? {
+            cloudPhoneNumberId: opts.cloudPhoneNumberId!.trim(),
+            cloudAccessToken: opts.cloudAccessToken!.trim(),
+          }
+        : {}),
       pollIntervalSec: interval,
     });
   } catch {
@@ -358,31 +431,46 @@ export async function pollLocalOutreachQueueNow(): Promise<void> {
 
 export async function dispatchNativeWhatsApp(opts: {
   to: string;
+  sender?: string;
   text: string;
   packageName?: string;
   channel?: string;
+  preferReply?: boolean;
   assistAutoSend?: boolean;
   returnToApp?: boolean;
-}): Promise<{ ok: boolean; error?: string; assistClickedSend?: boolean; package?: string }> {
+  cloudPhoneNumberId?: string;
+  cloudAccessToken?: string;
+}): Promise<{ ok: boolean; error?: string; assistClickedSend?: boolean; package?: string; mode?: string; status?: string }> {
   if (!isMachApkRuntime()) return { ok: false, error: 'not_mach_apk' };
   const w = window as MachBridgeWindow;
+  const hasCloud = Boolean(opts.cloudPhoneNumberId?.trim() && opts.cloudAccessToken?.trim());
   try {
     if (w.Mach?.whatsapp?.send) {
       const res = await w.Mach.whatsapp.send({
         to: opts.to,
+        sender: opts.sender || undefined,
         text: opts.text,
         packageName: opts.packageName || undefined,
         channel: opts.channel || undefined,
         strictPackage: Boolean(opts.packageName),
-        mode: opts.assistAutoSend ? 'assist' : 'intent',
+        preferReply: opts.preferReply ?? true,
+        mode: hasCloud ? 'cloud' : opts.assistAutoSend ? 'assist' : 'intent',
         assistAutoSend: Boolean(opts.assistAutoSend),
-        returnToApp: Boolean(opts.returnToApp),
+        returnToApp: opts.returnToApp ?? true,
+        ...(hasCloud
+          ? {
+              cloudPhoneNumberId: opts.cloudPhoneNumberId!.trim(),
+              cloudAccessToken: opts.cloudAccessToken!.trim(),
+            }
+          : {}),
       });
       return {
         ok: Boolean(res?.ok),
         error: res?.error,
         assistClickedSend: Boolean(res?.assistClickedSend),
         package: res?.package,
+        mode: res?.mode,
+        status: res?.status,
       };
     }
     if (w.Mach?.localApps?.send) {
@@ -391,16 +479,20 @@ export async function dispatchNativeWhatsApp(opts: {
         packageName: opts.packageName || undefined,
         strictPackage: Boolean(opts.packageName),
         to: opts.to,
+        sender: opts.sender || undefined,
         text: opts.text,
+        preferReply: opts.preferReply ?? true,
         mode: opts.assistAutoSend ? 'assist' : 'auto',
         assistAutoSend: Boolean(opts.assistAutoSend),
-        returnToApp: Boolean(opts.returnToApp),
+        returnToApp: opts.returnToApp ?? true,
       });
       return {
         ok: Boolean(res?.ok),
         error: res?.error,
         assistClickedSend: Boolean(res?.assistClickedSend),
         package: res?.packageName,
+        mode: res?.mode,
+        status: res?.status,
       };
     }
   } catch (err) {
@@ -413,9 +505,11 @@ export async function dispatchNativeLocalApp(opts: {
   channel: string;
   packageName?: string;
   to?: string;
+  sender?: string;
   uri?: string;
   subject?: string;
   text: string;
+  preferReply?: boolean;
   assistAutoSend?: boolean;
   returnToApp?: boolean;
 }): Promise<{ ok: boolean; error?: string; assistClickedSend?: boolean }> {
@@ -429,12 +523,14 @@ export async function dispatchNativeLocalApp(opts: {
         packageName: opts.packageName || undefined,
         strictPackage: Boolean(opts.packageName),
         to: opts.to || '',
+        sender: opts.sender || opts.to || '',
         uri: opts.uri || '',
         subject: opts.subject || '',
         text: opts.text,
+        preferReply: opts.preferReply ?? true,
         mode: opts.assistAutoSend ? 'assist' : 'auto',
         assistAutoSend: Boolean(opts.assistAutoSend),
-        returnToApp: Boolean(opts.returnToApp),
+        returnToApp: opts.returnToApp ?? true,
       });
       return {
         ok: Boolean(res?.ok),

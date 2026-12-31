@@ -5,6 +5,7 @@ import { useOutreach } from '../context/OutreachContext';
 import {
   isMachApkRuntime,
   openDeviceAccessibilitySettings,
+  openDeviceListenerSettings,
   openSystemNotificationSettings,
 } from '../lib/machNotify';
 import { getGuideUrl, sendTestNotificationApi } from '../lib/workerApi';
@@ -31,6 +32,7 @@ export function SettingsPage() {
     updateLocalAutoSendChannel,
     installedLocalApps,
     accessibilityReady,
+    listenerReady,
     refreshLocalDeviceStatus,
     saveAgentUrl,
     saveAccount,
@@ -99,6 +101,10 @@ export function SettingsPage() {
   const [guideCopied, setGuideCopied] = useState(false);
   const [notifyBtnLabel, setNotifyBtnLabel] = useState('Send test alert');
   const [signingOut, setSigningOut] = useState(false);
+  const [showWaCloud, setShowWaCloud] = useState(false);
+  const [cloudPhoneDraft, setCloudPhoneDraft] = useState(settings.waCloudPhoneId || '');
+  const [cloudTokenDraft, setCloudTokenDraft] = useState(settings.waCloudToken || '');
+  const [cloudSaveLabel, setCloudSaveLabel] = useState('Save Cloud API');
 
   useEffect(() => {
     setAgentDraft(settings.agentUrl);
@@ -107,6 +113,11 @@ export function SettingsPage() {
   useEffect(() => {
     setGmailDraft(settings.gmail);
   }, [settings.gmail]);
+
+  useEffect(() => {
+    setCloudPhoneDraft(settings.waCloudPhoneId || '');
+    setCloudTokenDraft(settings.waCloudToken || '');
+  }, [settings.waCloudPhoneId, settings.waCloudToken]);
 
   useEffect(() => {
     setDreamHireDraft(dreamHireData.text || '');
@@ -622,43 +633,71 @@ export function SettingsPage() {
               </button>
             </div>
             <p>
-              Toggle which installed apps send Cloud drafts automatically in the background vs holding them as draft-only.
+              Toggle installed apps between Auto-send and Draft only. Active notification replies &amp; Cloud API send silently without opening WhatsApp; cold personal/Business outbound opens your chosen app directly, auto-taps Send, and returns here.
             </p>
+
             {!accessibilityReady ? (
               <button
                 type="button"
                 className="notif-enable-btn"
-                style={{ marginBottom: 14 }}
+                style={{ marginBottom: 10 }}
                 onClick={() => {
                   buzz('detent');
                   void openDeviceAccessibilitySettings();
                 }}
               >
                 <span className="ms">accessibility_new</span>
-                <span>Enable Android Accessibility for background send</span>
+                <span>Enable Android Accessibility (Auto-Tap Send)</span>
+              </button>
+            ) : (
+              <div
+                className="oa-alert-banner"
+                style={{ marginBottom: 10, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
+              >
+                <span className="ms tactile-color-green">verified_user</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b>Accessibility active</b>
+                  <small>Auto-taps Send on your chosen WhatsApp app and returns to Abbadon</small>
+                </div>
+              </div>
+            )}
+
+            {!listenerReady ? (
+              <button
+                type="button"
+                className="notif-enable-btn"
+                style={{ marginBottom: 14 }}
+                onClick={() => {
+                  buzz('detent');
+                  void openDeviceListenerSettings();
+                }}
+              >
+                <span className="ms">notifications_active</span>
+                <span>Allow Notification Access (Zero-Open Silent Replies)</span>
               </button>
             ) : (
               <div
                 className="oa-alert-banner"
                 style={{ marginBottom: 14, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
               >
-                <span className="ms tactile-color-green">verified_user</span>
+                <span className="ms tactile-color-green">mark_chat_read</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <b>Accessibility active</b>
-                  <small>Hands-free foreground &amp; background send ready for enabled apps</small>
+                  <b>Notification Reply active</b>
+                  <small>Active notification threads reply invisibly without opening WhatsApp</small>
                 </div>
               </div>
             )}
 
-            {hasWaPersonal && hasWaBusiness && (
+            {(hasWaPersonal || hasWaBusiness) && (
               <div style={{ marginBottom: 14 }}>
                 <small style={{ display: 'block', marginBottom: 6, opacity: 0.78, fontWeight: 600 }}>
-                  Preferred WhatsApp app
+                  Default WhatsApp app (skips chooser)
                 </small>
                 <div className="oa-group stats-window-switch" role="radiogroup" aria-label="Preferred WhatsApp app">
                   <button
                     type="button"
                     role="radio"
+                    disabled={!hasWaPersonal}
                     aria-checked={(settings.whatsappAppPreference || 'personal') === 'personal'}
                     className={(settings.whatsappAppPreference || 'personal') === 'personal' ? 'on' : ''}
                     onClick={() => {
@@ -666,11 +705,12 @@ export function SettingsPage() {
                       void updateSetting('whatsappAppPreference', 'personal');
                     }}
                   >
-                    WhatsApp
+                    WhatsApp{!hasWaPersonal ? ' (Not installed)' : ''}
                   </button>
                   <button
                     type="button"
                     role="radio"
+                    disabled={!hasWaBusiness}
                     aria-checked={settings.whatsappAppPreference === 'business'}
                     className={settings.whatsappAppPreference === 'business' ? 'on' : ''}
                     onClick={() => {
@@ -678,7 +718,7 @@ export function SettingsPage() {
                       void updateSetting('whatsappAppPreference', 'business');
                     }}
                   >
-                    WA Business
+                    WA Business{!hasWaBusiness ? ' (Not installed)' : ''}
                   </button>
                 </div>
               </div>
@@ -718,12 +758,12 @@ export function SettingsPage() {
                 <label className="tog">
                   <span>
                     <b>Return to Abbadon after send</b>
-                    <small>Bring Abbadon back when an assisted foreground send finishes</small>
+                    <small>Bring Abbadon back automatically after assisted cold send finishes</small>
                   </span>
                   <input
                     type="checkbox"
                     role="switch"
-                    checked={Boolean(settings.autoSendReturnToApp)}
+                    checked={settings.autoSendReturnToApp ?? true}
                     onChange={(e) => {
                       const next = e.target.checked;
                       buzz(next ? 'toggleOn' : 'detent');
@@ -733,6 +773,55 @@ export function SettingsPage() {
                 </label>
               </div>
             )}
+
+            <div style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="settings-signout-btn"
+                onClick={() => {
+                  buzz('detent');
+                  setShowWaCloud((prev) => !prev);
+                }}
+              >
+                {showWaCloud ? 'Hide Silent Cloud API' : settings.waCloudPhoneId && settings.waCloudToken ? 'Silent WhatsApp Cloud API · Configured' : 'Optional: Meta WhatsApp Cloud API (Zero-Open Cold Send)'}
+              </button>
+              {showWaCloud && (
+                <div className="oa-form" style={{ marginTop: 10 }}>
+                  <label className="field">
+                    <span>Phone Number ID</span>
+                    <input
+                      type="text"
+                      value={cloudPhoneDraft}
+                      onChange={(e) => setCloudPhoneDraft(e.target.value)}
+                      placeholder="123456789012345"
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Permanent Access Token</span>
+                    <input
+                      type="password"
+                      value={cloudTokenDraft}
+                      onChange={(e) => setCloudTokenDraft(e.target.value)}
+                      placeholder="EAAG..."
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="cta tc tactile-bg-green"
+                    onClick={async () => {
+                      setCloudSaveLabel('Saving…');
+                      buzz('toggleOn');
+                      await updateSetting('waCloudPhoneId', cloudPhoneDraft.trim());
+                      await updateSetting('waCloudToken', cloudTokenDraft.trim());
+                      setCloudSaveLabel('Saved');
+                      window.setTimeout(() => setCloudSaveLabel('Save Cloud API'), 2000);
+                    }}
+                  >
+                    <span>{cloudSaveLabel}</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
         <div className="oa-card">

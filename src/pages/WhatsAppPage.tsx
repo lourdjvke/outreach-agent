@@ -5,31 +5,39 @@ import { dispatchNativeWhatsApp, isMachApkRuntime } from '../lib/machNotify';
 import { type LiveWhatsAppLead } from '../lib/workerApi';
 import { buzz } from '../utils/geometry';
 
-type WhatsAppFilter = 'unattended' | 'attended' | 'all';
+type WhatsAppFilter = 'unattended' | 'attended' | 'bad' | 'all';
+
+function isBadLead(l: LiveWhatsAppLead): boolean {
+  return Boolean(l.badLead || l.notOnWhatsapp || l.deliveryStatus === 'not_on_whatsapp' || l.deliveryStatus === 'bad_lead');
+}
 
 export function WhatsAppPage() {
   const {
     whatsappLeads,
     toggleWhatsAppAttended,
+    updateWhatsAppLeadState,
     alerts,
     resolveAlert,
     settings,
     installedLocalApps,
     accessibilityReady,
   } = useOutreach();
+
   const [filter, setFilter] = useState<WhatsAppFilter>('unattended');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [dispatchNotice, setDispatchNotice] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null);
-
   const inMachApk = isMachApkRuntime();
+
   const dupAlerts = alerts.filter((a) => !a.resolved && a.type === 'duplicate_whatsapp');
-  const unattendedCount = whatsappLeads.filter((l) => !l.attended).length;
-  const attendedCount = whatsappLeads.filter((l) => l.attended).length;
+  const badCount = whatsappLeads.filter(isBadLead).length;
+  const unattendedCount = whatsappLeads.filter((l) => !l.attended && !isBadLead(l)).length;
+  const attendedCount = whatsappLeads.filter((l) => l.attended && !isBadLead(l)).length;
 
   const visibleLeads = whatsappLeads.filter((l) => {
-    if (filter === 'unattended') return !l.attended;
-    if (filter === 'attended') return Boolean(l.attended);
+    if (filter === 'bad') return isBadLead(l);
+    if (filter === 'unattended') return !l.attended && !isBadLead(l);
+    if (filter === 'attended') return Boolean(l.attended) && !isBadLead(l);
     return true;
   });
 
@@ -40,9 +48,7 @@ export function WhatsAppPage() {
         buzz('toggleOn');
         window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
       },
-      () => {
-        buzz('detent');
-      }
+      () => buzz('detent')
     );
   };
 
@@ -83,38 +89,81 @@ export function WhatsAppPage() {
           channel: target.channel,
           preferReply: true,
           assistAutoSend: accessibilityReady,
+          allowManualOpenWithoutA11y: true,
+          skipIfExistingChat: true,
           returnToApp: settings.autoSendReturnAfter !== false,
         });
-        if (nativeRes.ok) {
-          if (!lead.attended) {
-            await toggleWhatsAppAttended(lead.id, true).catch(() => {});
-          }
-          if (nativeRes.status === 'sent_local_reply') {
-            setDispatchNotice({ type: 'ok', text: `Replied silently to ${lead.name} in background without opening WhatsApp.` });
 
+        if (nativeRes.notOnWhatsapp || nativeRes.badLead || nativeRes.status === 'not_on_whatsapp') {
+          await updateWhatsAppLeadState(lead.id, {
+            attended: true,
+            badLead: true,
+            notOnWhatsapp: true,
+            deliveryStatus: 'not_on_whatsapp',
+            lastError: 'Number is not registered on WhatsApp.',
+          });
+          setDispatchNotice({
+            type: 'warn',
+            text: `${lead.name} (+${cleanPhone}) is not on WhatsApp — marked as bad lead so it will not retry.`,
+          });
+          return;
+        }
+
+        if (nativeRes.alreadyContacted || nativeRes.status === 'already_contacted') {
+          await updateWhatsAppLeadState(lead.id, {
+            attended: true,
+            alreadyContacted: true,
+            deliveryStatus: 'already_contacted',
+            lastError: 'Existing WhatsApp conversation found on this device.',
+          });
+          setDispatchNotice({
+            type: 'ok',
+            text: `Skipped ${lead.name} — existing WhatsApp chat found, marked as attended.`,
+          });
+          return;
+        }
+
+        if (nativeRes.ok) {
+          const isSent =
+            nativeRes.status === 'sent_local_reply' ||
+            nativeRes.status === 'assisted_send_clicked' ||
+            Boolean(nativeRes.assistClickedSend);
+          await updateWhatsAppLeadState(lead.id, {
+            attended: isSent,
+            autoSent: isSent,
+            sentPackage: nativeRes.package || target.packageName || '',
+            deliveryStatus: isSent ? 'auto_sent' : 'opened_in_app',
+          });
+          if (nativeRes.status === 'sent_local_reply') {
+            setDispatchNotice({ type: 'ok', text: `Replied silently to ${lead.name} without opening WhatsApp.` });
           } else {
             const appLabel = (nativeRes.package || target.packageName) === 'com.whatsapp.w4b' ? 'WhatsApp Business' : 'WhatsApp';
             setDispatchNotice({
-              type: 'ok',
-              text: nativeRes.assistClickedSend
-                ? `Auto-sent via ${appLabel}.`
-                : `Opened directly in ${appLabel}. Enable Android Accessibility in Settings for auto-tap Send.`,
+              type: isSent ? 'ok' : 'warn',
+              text: isSent
+                ? `Auto-sent via ${appLabel} and marked attended.`
+                : `Opened in ${appLabel}. Turn on Android Accessibility in Settings for hands-free auto-send.`,
             });
           }
           return;
         }
+
         setDispatchNotice({
           type: 'warn',
-          text: nativeRes.error === 'requested_whatsapp_app_not_installed'
-            ? 'Selected WhatsApp app is not installed. Pick your installed app in Settings -> Device Auto-Send.'
-            : `Could not dispatch directly (${nativeRes.error || 'bridge_error'}). Check permissions in Settings -> Device Auto-Send.`,
+          text:
+            nativeRes.error === 'requested_whatsapp_app_not_installed'
+              ? 'Selected WhatsApp app is not installed. Pick your installed app in Settings.'
+              : nativeRes.needsAccessibility
+              ? 'Enable Android Accessibility in Settings to auto-send without hijacking your screen.'
+              : `Could not dispatch (${nativeRes.error || 'send_failed'}). Check permissions in Settings.`,
         });
         return;
       }
 
-      if (!lead.attended) {
-        await toggleWhatsAppAttended(lead.id, true).catch(() => {});
-      }
+      await updateWhatsAppLeadState(lead.id, {
+        attended: true,
+        deliveryStatus: 'opened_in_app',
+      }).catch(() => {});
       const link = document.createElement('a');
       link.href = waHref;
       link.target = '_blank';
@@ -127,16 +176,23 @@ export function WhatsAppPage() {
     }
   };
 
-  const statusBadgeText = (lead: LiveWhatsAppLead): string => {
-    if (lead.autoSent || lead.deliveryStatus === 'auto_sent') return 'Auto-sent';
-    if (lead.deliveryStatus === 'queued' && !lead.attended) return 'Auto-send queued';
-    if (lead.attended) return 'Attended';
-    return 'Draft ready';
+  const statusMeta = (lead: LiveWhatsAppLead): { label: string; tone: string } => {
+    if (isBadLead(lead)) return { label: 'Not on WA · Bad lead', tone: 'is-bad' };
+    if (lead.alreadyContacted || lead.deliveryStatus === 'already_contacted') return { label: 'Already contacted', tone: 'is-info' };
+    if (lead.autoSent || lead.deliveryStatus === 'auto_sent') return { label: 'Auto-sent', tone: 'is-ok' };
+    if (lead.deliveryStatus === 'needs_accessibility') return { label: 'Needs Accessibility', tone: 'is-warn' };
+    if (lead.waitingForUnlock || lead.deliveryStatus === 'queued_unlock') return { label: 'Waiting for unlock', tone: 'is-info' };
+    if (lead.deliveryStatus === 'send_failed') return { label: 'Send failed', tone: 'is-bad' };
+    if (lead.deliveryStatus === 'opened_in_app') return { label: 'Opened in app', tone: 'is-info' };
+    if (lead.deliveryStatus === 'queued' && !lead.attended) return { label: 'Queued · paced', tone: 'is-info' };
+    if (lead.attended) return { label: 'Attended', tone: 'is-ok' };
+    return { label: 'Draft ready', tone: 'is-neutral' };
   };
 
   const filterTabs: { id: WhatsAppFilter; label: string; count: number }[] = [
-    { id: 'unattended', label: 'Unattended', count: unattendedCount },
-    { id: 'attended', label: 'Attended', count: attendedCount },
+    { id: 'unattended', label: 'Pending', count: unattendedCount },
+    { id: 'attended', label: 'Sent', count: attendedCount },
+    { id: 'bad', label: 'Bad', count: badCount },
     { id: 'all', label: 'All', count: whatsappLeads.length },
   ];
 
@@ -215,8 +271,10 @@ export function WhatsAppPage() {
       ) : visibleLeads.length === 0 ? (
         <p className="oa-empty-flat">
           {filter === 'unattended'
-            ? 'All caught up — no unattended WhatsApp leads right now.'
-            : 'No attended WhatsApp leads yet.'}
+            ? 'All caught up — no pending WhatsApp leads right now.'
+            : filter === 'bad'
+            ? 'No bad leads detected.'
+            : 'No leads in this view yet.'}
         </p>
       ) : (
         <div className="wa-cards-grid">
@@ -226,6 +284,8 @@ export function WhatsAppPage() {
               ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(lead.message)}`
               : `https://wa.me/?text=${encodeURIComponent(lead.message)}`;
             const isSending = sendingId === lead.id;
+            const bad = isBadLead(lead);
+            const chip = statusMeta(lead);
             return (
               <article className="lead wa-lead-card" key={lead.id}>
                 <div className="lead-head-row">
@@ -233,17 +293,16 @@ export function WhatsAppPage() {
                     <b>{lead.name}</b>
                     <small>
                       {lead.category || 'Lead'}
-                      {cleanPhone ? ` · +${cleanPhone}` : ''} · {statusBadgeText(lead)}
+                      {cleanPhone ? ` · +${cleanPhone}` : ''}
                     </small>
+                    <span className={`wa-status-chip ${chip.tone}`}>{chip.label}</span>
                   </div>
                   <button
                     type="button"
                     aria-pressed={Boolean(lead.attended)}
                     aria-label={lead.attended ? 'Attended — tap to mark pending' : 'Mark as attended'}
                     title={lead.attended ? 'Attended' : 'Mark as attended'}
-                    className={`wa-double-check-btn ${
-                      lead.attended ? 'is-done tc tactile-bg-green' : ''
-                    }`}
+                    className={`wa-double-check-btn ${lead.attended ? 'is-done tc tactile-bg-green' : ''}`}
                     onClick={() => {
                       buzz(lead.attended ? 'detent' : 'toggleOn');
                       void toggleWhatsAppAttended(lead.id, !lead.attended);
@@ -253,30 +312,53 @@ export function WhatsAppPage() {
                   </button>
                 </div>
                 <p>{lead.message}</p>
+                {lead.lastError && !lead.autoSent && (
+                  <small className="wa-lead-note">{lead.lastError}</small>
+                )}
                 <div className="lead-actions">
-                  <button
-                    type="button"
-                    disabled={isSending}
-                    className={`send tc tactile-bg-green ${isSending ? 'is-sending' : ''}`}
-                    onClick={() => void handleSendWhatsApp(lead, waHref)}
-                  >
-                    {isSending ? (
-                      <span className="wa-spinner" aria-hidden="true" />
-                    ) : (
-                      <img src="./assets/tactile/whatsapp.svg" alt="" />
-                    )}
-                    <span>{isSending ? 'Sending…' : 'Send on WhatsApp'}</span>
-                  </button>
+                  {!bad && (
+                    <button
+                      type="button"
+                      disabled={isSending}
+                      className={`send tc tactile-bg-green ${isSending ? 'is-sending' : ''}`}
+                      onClick={() => void handleSendWhatsApp(lead, waHref)}
+                    >
+                      {isSending ? (
+                        <span className="wa-spinner" aria-hidden="true" />
+                      ) : (
+                        <img src="./assets/tactile/whatsapp.svg" alt="" />
+                      )}
+                      <span>{isSending ? 'Sending…' : lead.attended ? 'Open chat' : 'Send on WhatsApp'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="copy-icon-btn wa-copy-btn"
                     aria-label={copiedId === lead.id ? 'Draft copied' : 'Copy draft'}
                     onClick={() => handleCopy(lead.id, lead.message)}
                   >
-                    <span className="ms">
-                      {copiedId === lead.id ? 'check' : 'content_copy'}
-                    </span>
+                    <span className="ms">{copiedId === lead.id ? 'check' : 'content_copy'}</span>
                   </button>
+                  {!bad && (
+                    <button
+                      type="button"
+                      className="copy-icon-btn wa-flag-btn"
+                      aria-label="Flag not on WhatsApp"
+                      title="Mark as not on WhatsApp"
+                      onClick={() => {
+                        buzz('detent');
+                        void updateWhatsAppLeadState(lead.id, {
+                          attended: true,
+                          badLead: true,
+                          notOnWhatsapp: true,
+                          deliveryStatus: 'not_on_whatsapp',
+                          lastError: 'Flagged manually as not on WhatsApp.',
+                        });
+                      }}
+                    >
+                      <span className="ms">person_off</span>
+                    </button>
+                  )}
                 </div>
               </article>
             );

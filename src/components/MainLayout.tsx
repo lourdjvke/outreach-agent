@@ -3,6 +3,8 @@ import { useLocation } from 'react-router-dom';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useOutreach, useScrollMemory } from '../context/OutreachContext';
 import { buzz } from '../utils/geometry';
+import { PaywallSheet } from './PaywallSheet';
+import { UpdatePromptSheet } from './UpdatePromptSheet';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Today',
@@ -32,6 +34,13 @@ export function MainLayout() {
     setFallbackItem,
     lastAppPath,
     setLastAppPath,
+    plan,
+    latestRelease,
+    installedVersion,
+    showUpdatePrompt,
+    dismissUpdatePrompt,
+    paywallState,
+    closePaywall,
   } = useOutreach();
 
   useScrollMemory();
@@ -169,6 +178,20 @@ export function MainLayout() {
           </div>
         )}
       </dialog>
+      <UpdatePromptSheet
+        open={showUpdatePrompt}
+        release={latestRelease}
+        installedVersionName={installedVersion.versionName}
+        installedVersionCode={installedVersion.versionCode}
+        onClose={dismissUpdatePrompt}
+      />
+      <PaywallSheet
+        open={paywallState.open}
+        plan={plan}
+        reason={paywallState.reason}
+        featureLabel={paywallState.featureLabel}
+        onClose={closePaywall}
+      />
     </div>
   );
 }

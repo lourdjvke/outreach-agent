@@ -432,6 +432,50 @@ export async function pollLocalOutreachQueueNow(): Promise<void> {
   }
 }
 
+export function getInstalledAppVersionInfo(): { versionName: string; versionCode: number } {
+  const fallback = { versionName: '1.0.9', versionCode: 11 };
+  if (!isMachApkRuntime()) return fallback;
+  try {
+    const w = window as MachBridgeWindow;
+    const info = w.Mach?.env?.getInfo?.() as Record<string, unknown> | undefined;
+    const vName = String(info?.versionName || info?.appVersion || '').trim();
+    const vCode = Number(info?.versionCode || info?.buildNumber || 0);
+    if (vName || vCode > 0) {
+      return {
+        versionName: vName || fallback.versionName,
+        versionCode: vCode > 0 ? Math.floor(vCode) : fallback.versionCode,
+      };
+    }
+  } catch {
+    // Fallback
+  }
+  return fallback;
+}
+
+export async function notifyAppUpdateAvailable(opts: {
+  versionName: string;
+  versionCode: number;
+  title?: string;
+  installUrl: string;
+}): Promise<void> {
+  if (!opts.versionCode) return;
+  const dedupeId = 'app_update_v' + opts.versionCode;
+  try {
+    const seen = getSeenMap();
+    if (seen[dedupeId]) return;
+    markSeen(dedupeId);
+    await deliverLocal({
+      id: dedupeId,
+      title: opts.title || ('Abbadon ' + opts.versionName + ' is ready'),
+      body: 'Tap to install the latest update from your Abbadon install page.',
+      route: '/settings',
+      data: { type: 'app_update', versionCode: opts.versionCode, installUrl: opts.installUrl },
+    });
+  } catch {
+    // Non-blocking
+  }
+}
+
 export async function dispatchNativeWhatsApp(opts: {
   to: string;
   sender?: string;
@@ -440,13 +484,26 @@ export async function dispatchNativeWhatsApp(opts: {
   channel?: string;
   preferReply?: boolean;
   assistAutoSend?: boolean;
+  allowManualOpenWithoutA11y?: boolean;
+  skipIfExistingChat?: boolean;
   returnToApp?: boolean;
-}): Promise<{ ok: boolean; error?: string; assistClickedSend?: boolean; package?: string; mode?: string; status?: string }> {
+}): Promise<{
+  ok: boolean;
+  error?: string;
+  assistClickedSend?: boolean;
+  notOnWhatsapp?: boolean;
+  badLead?: boolean;
+  alreadyContacted?: boolean;
+  needsAccessibility?: boolean;
+  package?: string;
+  mode?: string;
+  status?: string;
+}> {
   if (!isMachApkRuntime()) return { ok: false, error: 'not_mach_apk' };
   const w = window as MachBridgeWindow;
   try {
     if (w.Mach?.whatsapp?.send) {
-      const res = await w.Mach.whatsapp.send({
+      const res = (await w.Mach.whatsapp.send({
         to: opts.to,
         sender: opts.sender || undefined,
         text: opts.text,
@@ -456,19 +513,25 @@ export async function dispatchNativeWhatsApp(opts: {
         preferReply: opts.preferReply ?? true,
         mode: opts.assistAutoSend ? 'assist' : 'intent',
         assistAutoSend: Boolean(opts.assistAutoSend),
+        allowManualOpenWithoutA11y: opts.allowManualOpenWithoutA11y ?? true,
+        skipIfExistingChat: opts.skipIfExistingChat ?? true,
         returnToApp: opts.returnToApp ?? true,
-      });
+      })) as Record<string, unknown>;
       return {
         ok: Boolean(res?.ok),
-        error: res?.error,
+        error: typeof res?.error === 'string' ? res.error : undefined,
         assistClickedSend: Boolean(res?.assistClickedSend),
-        package: res?.package,
-        mode: res?.mode,
-        status: res?.status,
+        notOnWhatsapp: Boolean(res?.notOnWhatsapp),
+        badLead: Boolean(res?.badLead),
+        alreadyContacted: Boolean(res?.alreadyContacted),
+        needsAccessibility: Boolean(res?.needsAccessibility),
+        package: typeof res?.package === 'string' ? res.package : undefined,
+        mode: typeof res?.mode === 'string' ? res.mode : undefined,
+        status: typeof res?.status === 'string' ? res.status : undefined,
       };
     }
     if (w.Mach?.localApps?.send) {
-      const res = await w.Mach.localApps.send({
+      const res = (await w.Mach.localApps.send({
         app: opts.channel || 'whatsapp',
         packageName: opts.packageName || undefined,
         strictPackage: Boolean(opts.packageName),
@@ -478,15 +541,21 @@ export async function dispatchNativeWhatsApp(opts: {
         preferReply: opts.preferReply ?? true,
         mode: opts.assistAutoSend ? 'assist' : 'auto',
         assistAutoSend: Boolean(opts.assistAutoSend),
+        allowManualOpenWithoutA11y: opts.allowManualOpenWithoutA11y ?? true,
+        skipIfExistingChat: opts.skipIfExistingChat ?? true,
         returnToApp: opts.returnToApp ?? true,
-      });
+      })) as Record<string, unknown>;
       return {
         ok: Boolean(res?.ok),
-        error: res?.error,
+        error: typeof res?.error === 'string' ? res.error : undefined,
         assistClickedSend: Boolean(res?.assistClickedSend),
-        package: res?.packageName,
-        mode: res?.mode,
-        status: res?.status,
+        notOnWhatsapp: Boolean(res?.notOnWhatsapp),
+        badLead: Boolean(res?.badLead),
+        alreadyContacted: Boolean(res?.alreadyContacted),
+        needsAccessibility: Boolean(res?.needsAccessibility),
+        package: typeof res?.packageName === 'string' ? res.packageName : undefined,
+        mode: typeof res?.mode === 'string' ? res.mode : undefined,
+        status: typeof res?.status === 'string' ? res.status : undefined,
       };
     }
   } catch (err) {

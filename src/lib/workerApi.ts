@@ -120,9 +120,61 @@ export interface LiveWhatsAppLead {
   targetChannel?: string;
   targetPackage?: string;
   autoSent?: boolean;
+  badLead?: boolean;
+  notOnWhatsapp?: boolean;
+  alreadyContacted?: boolean;
+  waitingForUnlock?: boolean;
   lastError?: string;
   loggedAt?: number;
   createdAt?: number;
+}
+
+export interface PlanTierLimits {
+  tier: 'free' | 'pro' | string;
+  label: string;
+  priceLabel: string;
+  dailyEmails: number;
+  dailyWhatsapp: number;
+  dailyDms: number;
+  totalLeads: number;
+  autoSendEnabled: boolean;
+  minSendIntervalSec: number;
+}
+
+export interface PlanSnapshot {
+  tier: 'free' | 'pro';
+  status: string;
+  renewsAt?: number;
+  provider?: string;
+  enforcementEnabled: boolean;
+  limits: PlanTierLimits;
+  proLimits: PlanTierLimits;
+  usage: {
+    dateKey: string;
+    dailyEmails: number;
+    dailyWhatsapp: number;
+    dailyDms: number;
+    totalLeads: number;
+  };
+  remaining: {
+    dailyEmails: number;
+    dailyWhatsapp: number;
+    dailyDms: number;
+    totalLeads: number;
+  };
+  upgradeAvailable: boolean;
+}
+
+export interface AppReleaseInfo {
+  versionName: string;
+  versionCode: number;
+  minVersionCode?: number;
+  forceUpdate?: boolean;
+  installUrl: string;
+  apkUrl?: string;
+  title?: string;
+  releaseNotes?: string[];
+  updatedAt?: number;
 }
 
 export interface LiveLocalOutreachDraft {
@@ -224,6 +276,8 @@ export interface DashboardPayload {
   contacts: LiveContactRecord[];
   instructions: AgentInstructions;
   searchConfig: SearchConfig;
+  plan?: PlanSnapshot;
+  latestRelease?: AppReleaseInfo;
 }
 
 export function resolveWorkerBase(customAgentUrl?: string): string {
@@ -321,6 +375,48 @@ export async function saveSearchConfigApi(
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(err.error || `Failed to save search config (${res.status})`);
+  }
+}
+
+export async function updateWhatsAppLeadStateApi(
+  uid: string,
+  leadId: string,
+  patch: {
+    attended?: boolean;
+    badLead?: boolean;
+    notOnWhatsapp?: boolean;
+    alreadyContacted?: boolean;
+    deliveryStatus?: string;
+    autoSent?: boolean;
+    sentPackage?: string;
+    lastError?: string;
+    note?: string;
+  },
+  customAgentUrl?: string
+): Promise<void> {
+  const base = resolveWorkerBase(customAgentUrl);
+  const res = await fetch(
+    `${base}/${encodeURIComponent(uid)}/whatsapp/${encodeURIComponent(leadId)}`,
+    {
+      method: 'PATCH',
+      headers: await authHeaders(),
+      body: JSON.stringify(patch),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to update lead (${res.status})`);
+  }
+}
+
+export async function fetchAppVersionApi(customAgentUrl?: string): Promise<AppReleaseInfo | null> {
+  try {
+    const base = resolveWorkerBase(customAgentUrl);
+    const res = await fetch(`${base}/app/version`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; release?: AppReleaseInfo };
+    return data?.ok && data.release ? data.release : null;
+  } catch {
+    return null;
   }
 }
 

@@ -51,7 +51,28 @@ export function SettingsPage() {
     pushPermission,
     pushSubscribed,
     enablePushNotifications,
+    plan,
+    latestRelease,
+    installedVersion,
+    updateAvailable,
+    openUpdatePrompt,
+    checkForUpdates,
+    openPaywall,
   } = useOutreach();
+  const [settingsCrumb, setSettingsCrumb] = useState<'all' | 'device' | 'agent' | 'account' | 'plan'>('all');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState('');
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateMsg('');
+    buzz('detent');
+    try {
+      const hasNewer = await checkForUpdates();
+      setUpdateMsg(hasNewer ? 'New version available!' : 'You are on the latest version.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const inMachApk = isMachApkRuntime();
   const [scanningApps, setScanningApps] = useState(false);
@@ -315,8 +336,128 @@ export function SettingsPage() {
         </div>
       )}
 
-      <div className="oa-col">
-        <div className="oa-card">
+      <nav className="oa-breadcrumbs" aria-label="Settings sections">
+        {([
+          { id: 'all', label: 'All' },
+          { id: 'account', label: 'Account' },
+          { id: 'device', label: 'Device' },
+          { id: 'agent', label: 'Agent' },
+          { id: 'plan', label: updateAvailable ? 'Plan & Update ●' : 'Plan & App' },
+        ] as const).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`oa-crumb ${settingsCrumb === item.id ? 'is-on' : ''}`}
+            aria-current={settingsCrumb === item.id ? 'page' : undefined}
+            onClick={() => {
+              buzz('detent');
+              setSettingsCrumb(item.id);
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      {settingsCrumb !== 'all' && (
+        <div className="oa-crumb-trail">
+          <button type="button" className="oa-crumb-back" onClick={() => { buzz('detent'); setSettingsCrumb('all'); }}>
+            <span className="ms" aria-hidden="true">arrow_back</span>
+            <span>Settings</span>
+          </button>
+          <span className="oa-crumb-sep" aria-hidden="true">/</span>
+          <b>
+            {settingsCrumb === 'account' ? 'Account & Google'
+              : settingsCrumb === 'device' ? 'Device & Auto-Send'
+              : settingsCrumb === 'agent' ? 'AI Agent & Limits'
+              : 'Plan & Updates'}
+          </b>
+        </div>
+      )}
+      {(settingsCrumb === 'all' || settingsCrumb === 'plan') && (
+        <div className="oa-col oa-col-full-on-filter">
+          <div className="oa-card">
+            <div className="oa-card-head-row">
+              <h2>Plan &amp; usage</h2>
+              <span className="m3-tonal-badge">
+                {plan?.tier === 'pro' ? 'Pro' : 'Free'}{plan?.enforcementEnabled ? '' : ' · Unlimited preview'}
+              </span>
+            </div>
+            <p>
+              {plan?.enforcementEnabled
+                ? 'Your account follows your active tier daily outreach allowance.'
+                : 'Free tier limits are wired on the server and currently inactive so you can use Abbadon freely.'}
+            </p>
+            <div className="plan-meter-grid">
+              <div className="plan-meter">
+                <small>Emails today</small>
+                <b>{plan?.usage?.dailyEmails ?? 0} / {plan?.limits?.dailyEmails ?? 10}</b>
+              </div>
+              <div className="plan-meter">
+                <small>WhatsApp today</small>
+                <b>{plan?.usage?.dailyWhatsapp ?? 0} / {plan?.limits?.dailyWhatsapp ?? 5}</b>
+              </div>
+              <div className="plan-meter">
+                <small>DMs today</small>
+                <b>{plan?.usage?.dailyDms ?? 0} / {plan?.limits?.dailyDms ?? 5}</b>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="m3-btn-tonal"
+              style={{ marginTop: 12, width: '100%' }}
+              onClick={() => {
+                buzz('detent');
+                openPaywall({ featureLabel: 'Abbadon Pro' });
+              }}
+            >
+              <span className="ms" aria-hidden="true">workspace_premium</span>
+              <span>View Free vs Pro plans</span>
+            </button>
+          </div>
+          <div className="oa-card">
+            <div className="oa-card-head-row">
+              <h2>App &amp; updates</h2>
+              <span className="m3-tonal-badge">
+                v{installedVersion.versionName} (#{installedVersion.versionCode})
+              </span>
+            </div>
+            <p>
+              {updateAvailable && latestRelease
+                ? `Version ${latestRelease.versionName} is ready to install from your Abbadon install page.`
+                : 'Check for newer APK builds and native bridge improvements.'}
+            </p>
+            {updateMsg && <small style={{ display: 'block', marginBottom: 10, opacity: 0.78 }}>{updateMsg}</small>}
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {updateAvailable && (
+                <button
+                  type="button"
+                  className="m3-btn-primary"
+                  style={{ flex: 1 }}
+                  onClick={() => {
+                    buzz('toggleOn');
+                    openUpdatePrompt();
+                  }}
+                >
+                  <span className="ms" aria-hidden="true">download</span>
+                  <span>Update to v{latestRelease?.versionName}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="m3-btn-tonal"
+                style={{ flex: 1 }}
+                disabled={checkingUpdate}
+                onClick={() => void handleCheckUpdate()}
+              >
+                <span className="ms" aria-hidden="true">refresh</span>
+                <span>{checkingUpdate ? 'Checking…' : 'Check for updates'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <div className="oa-col" style={{ display: settingsCrumb === 'plan' ? 'none' : undefined }}>
+        <div className="oa-card" style={{ display: settingsCrumb === 'all' || settingsCrumb === 'account' ? undefined : 'none' }}>
           <div className="settings-profile-row">
             {user?.photoURL ? (
               <img
@@ -616,7 +757,7 @@ export function SettingsPage() {
 
       <div className="oa-col">
         {inMachApk && (
-          <div className="oa-card">
+          <div className="oa-card" style={{ display: settingsCrumb === 'all' || settingsCrumb === 'device' ? undefined : 'none' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <h2 className="tactile-color-green" style={{ margin: 0 }}>Device Auto-Send</h2>
               <button
@@ -869,7 +1010,7 @@ export function SettingsPage() {
 
           </div>
         )}
-        <div className="oa-card">
+        <div className="oa-card" style={{ display: settingsCrumb === 'all' || settingsCrumb === 'device' ? undefined : 'none' }}>
           <h2>Permissions</h2>
           <div className="oa-list">
             <label className="tog">
@@ -987,7 +1128,7 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <div className="oa-card">
+        <div className="oa-card" style={{ display: settingsCrumb === 'all' || settingsCrumb === 'agent' ? undefined : 'none' }}>
           <h2>Limits</h2>
           <div className="oa-list">
             <label className="tog">
@@ -1056,7 +1197,7 @@ export function SettingsPage() {
           />
         </div>
 
-        <div className="oa-card">
+        <div className="oa-card" style={{ display: settingsCrumb === 'all' || settingsCrumb === 'agent' ? undefined : 'none' }}>
           <h2>Recent agent activity</h2>
           {logs.length === 0 ? (
             <p className="oa-empty-card">No endpoint activity logged yet.</p>

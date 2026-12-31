@@ -45,8 +45,12 @@ import {
   saveDreamHireTagsApi,
   saveInstructionsApi,
   saveSearchConfigApi,
+  fetchAppVersionApi,
   updateWhatsAppAttendedApi,
+  updateWhatsAppLeadStateApi,
   type AgentInstructions,
+  type AppReleaseInfo,
+  type PlanSnapshot,
   type AgentStats,
   type AgentStatusData,
   type DreamHireData,
@@ -65,7 +69,9 @@ import {
   checkDeviceLocked,
   checkOverlayPermission,
   detectInstalledOutreachApps,
+  getInstalledAppVersionInfo,
   getMachNotifySubscribed,
+  notifyAppUpdateAvailable,
   getPushPermissionStatus,
   initMachDisplay,
   isMachApkRuntime,
@@ -185,6 +191,28 @@ interface OutreachContextValue {
   saveSearchConfig: (payload: Partial<SearchConfig>) => Promise<void>;
   saveDreamHireTags: (payload: { text?: string; tags?: string[] }) => Promise<void>;
   toggleWhatsAppAttended: (leadId: string, attended: boolean) => Promise<void>;
+  updateWhatsAppLeadState: (leadId: string, patch: {
+    attended?: boolean;
+    badLead?: boolean;
+    notOnWhatsapp?: boolean;
+    alreadyContacted?: boolean;
+    deliveryStatus?: string;
+    autoSent?: boolean;
+    sentPackage?: string;
+    lastError?: string;
+    note?: string;
+  }) => Promise<void>;
+  plan: PlanSnapshot | null;
+  latestRelease: AppReleaseInfo | null;
+  installedVersion: { versionName: string; versionCode: number };
+  updateAvailable: boolean;
+  showUpdatePrompt: boolean;
+  openUpdatePrompt: () => void;
+  dismissUpdatePrompt: () => void;
+  checkForUpdates: () => Promise<boolean>;
+  paywallState: { open: boolean; reason?: string; featureLabel?: string };
+  openPaywall: (opts?: { reason?: string; featureLabel?: string }) => void;
+  closePaywall: () => void;
   resolveAlert: (alertId: string, resolved: boolean) => Promise<void>;
   flushQueuedEmails: () => Promise<{ attempted: number; sentCount: number; failedCount: number; lastError?: string }>;
   pushPermission: PushPermissionState;
@@ -405,6 +433,12 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [overlayReady, setOverlayReady] = useState(false);
   const [batteryUnrestricted, setBatteryUnrestricted] = useState(false);
   const [deviceLocked, setDeviceLocked] = useState(false);
+  const [plan, setPlan] = useState<PlanSnapshot | null>(null);
+  const [latestRelease, setLatestRelease] = useState<AppReleaseInfo | null>(null);
+  const [installedVersion] = useState(() => getInstalledAppVersionInfo());
+  const [showUpdatePrompt, setShowUpdatePrompt] = useState(false);
+  const [paywallState, setPaywallState] = useState<{ open: boolean; reason?: string; featureLabel?: string }>({ open: false });
+  const dismissedUpdateRef = useRef<number>(0);
   const [alerts, setAlerts] = useState<LiveAlertRecord[]>([]);
   const [logs, setLogs] = useState<LiveLogRecord[]>([]);
   const [contacts, setContacts] = useState<LiveContactRecord[]>([]);
@@ -645,6 +679,16 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         if (data?.ok) {
           setAgentStatus(data.status);
           setAgentStats(data.stats);
+          if (data.plan) setPlan(data.plan);
+          if (data.latestRelease) {
+            setLatestRelease(data.latestRelease);
+            if (data.latestRelease.versionCode > installedVersion.versionCode) {
+              if (dismissedUpdateRef.current !== data.latestRelease.versionCode) {
+                setShowUpdatePrompt(true);
+              }
+              void notifyAppUpdateAvailable(data.latestRelease);
+            }
+          }
           if (data.settings) {
             setSettings((prev) => ({
               ...DEFAULT_SETTINGS,
@@ -943,18 +987,15 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       preferredPkg = 'com.whatsapp.w4b';
     }
 
-    const enabledNow = !paused && anyOptIn;
+    const enabledNow = !paused && anyOptIn && accessibilityReady;
     void syncNativeAutoSendConfig({
       enabled: enabledNow,
       pollUrl: getLocalAppsQueueUrl(user.uid, settings.agentUrl),
       ackUrl: getLocalAppsAckUrl(user.uid, settings.agentUrl),
       preferredWhatsappPackage: preferredPkg,
-      pollIntervalSec: 10,
+      pollIntervalSec: 30,
       returnToApp: settings.autoSendReturnAfter !== false,
     });
-    if (enabledNow) {
-      void pollLocalOutreachQueueNow();
-    }
   }, [
     user,
     paused,
@@ -965,6 +1006,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     settings.autoSendReturnAfter,
     settings.agentUrl,
     installedLocalApps,
+    accessibilityReady,
   ]);
 
   const updateLocalAutoSendChannel = useCallback(
@@ -1149,6 +1191,60 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     [user]
   );
 
+  const updateWhatsAppLeadState = useCallback(
+    async (
+      leadId: string,
+      patch: {
+        attended?: boolean;
+        badLead?: boolean;
+        notOnWhatsapp?: boolean;
+        alreadyContacted?: boolean;
+        deliveryStatus?: string;
+        autoSent?: boolean;
+        sentPackage?: string;
+        lastError?: string;
+        note?: string;
+      }
+    ) => {
+      if (!user) return;
+      setWhatsappLeads((prev) =>
+        prev.map((l) => (l.id === leadId ? { ...l, ...patch } : l))
+      );
+      try {
+        await updateWhatsAppLeadStateApi(user.uid, leadId, patch, settingsRef.current.agentUrl);
+      } catch {
+        // Re-sync on next refresh
+      }
+    },
+    [user]
+  );
+
+  const openUpdatePrompt = useCallback(() => setShowUpdatePrompt(true), []);
+  const dismissUpdatePrompt = useCallback(() => {
+    if (latestRelease?.versionCode) dismissedUpdateRef.current = latestRelease.versionCode;
+    setShowUpdatePrompt(false);
+  }, [latestRelease]);
+
+  const checkForUpdates = useCallback(async () => {
+    const rel = await fetchAppVersionApi(settingsRef.current.agentUrl);
+    if (!rel) return false;
+    setLatestRelease(rel);
+    const newer = rel.versionCode > installedVersion.versionCode;
+    if (newer) {
+      dismissedUpdateRef.current = 0;
+      setShowUpdatePrompt(true);
+      void notifyAppUpdateAvailable(rel);
+    }
+    return newer;
+  }, [installedVersion.versionCode]);
+
+  const openPaywall = useCallback((opts?: { reason?: string; featureLabel?: string }) => {
+    setPaywallState({ open: true, reason: opts?.reason, featureLabel: opts?.featureLabel });
+  }, []);
+  const closePaywall = useCallback(() => setPaywallState({ open: false }), []);
+
+  const updateAvailable = Boolean(latestRelease && latestRelease.versionCode > installedVersion.versionCode);
+
   const toggleWhatsAppAttended = useCallback(
     async (leadId: string, attended: boolean) => {
       if (!user) return;
@@ -1273,6 +1369,18 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         saveSearchConfig,
         saveDreamHireTags,
         toggleWhatsAppAttended,
+        updateWhatsAppLeadState,
+        plan,
+        latestRelease,
+        installedVersion,
+        updateAvailable,
+        showUpdatePrompt,
+        openUpdatePrompt,
+        dismissUpdatePrompt,
+        checkForUpdates,
+        paywallState,
+        openPaywall,
+        closePaywall,
         resolveAlert,
         flushQueuedEmails,
         pushPermission,

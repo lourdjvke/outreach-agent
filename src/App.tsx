@@ -1,4 +1,5 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { MainLayout } from './components/MainLayout';
 import { OnboardingLayout } from './components/OnboardingLayout';
 import { OutreachProvider, useOutreach } from './context/OutreachContext';
@@ -12,6 +13,7 @@ import { OnboardingDreamHirePage } from './pages/OnboardingDreamHirePage';
 import { OnboardingGeneratingPage } from './pages/OnboardingGeneratingPage';
 import { OnboardingGoalPage } from './pages/OnboardingGoalPage';
 import { OnboardingNichePage } from './pages/OnboardingNichePage';
+import { PermissionsPage } from './pages/PermissionsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TodayPage } from './pages/TodayPage';
 import { WhatsAppPage } from './pages/WhatsAppPage';
@@ -30,9 +32,7 @@ function AuthGateLoader() {
 
 function RequireAuth({ children }: { children: React.ReactElement }) {
   const { user, authLoading, onboarded, readyForAuth } = useOutreach();
-
   if (authLoading) return <AuthGateLoader />;
-
   if (!user || !onboarded) {
     return (
       <Navigate
@@ -41,13 +41,11 @@ function RequireAuth({ children }: { children: React.ReactElement }) {
       />
     );
   }
-
   return children;
 }
 
 function OnboardingEntryRedirect() {
   const { user, authLoading, onboarded, readyForAuth } = useOutreach();
-
   if (authLoading) return <AuthGateLoader />;
   if (user && onboarded) return <Navigate to="/" replace />;
   return (
@@ -60,41 +58,42 @@ function OnboardingEntryRedirect() {
 
 export default function App() {
   return (
-    <HashRouter>
-      <OutreachProvider>
-        <Routes>
-          <Route path="/terms" element={<LegalPage kind="terms" />} />
-          <Route path="/privacy" element={<LegalPage kind="privacy" />} />
-          <Route path="/login" element={<LoginPage />} />
-
-          <Route path="/onboarding" element={<OnboardingLayout />}>
-            <Route index element={<OnboardingEntryRedirect />} />
-            <Route path="goal" element={<OnboardingGoalPage />} />
-            <Route path="niche" element={<OnboardingNichePage />} />
-            <Route path="dream-hire" element={<OnboardingDreamHirePage />} />
-            <Route path="cv" element={<OnboardingCvPage />} />
-            <Route path="generating" element={<OnboardingGeneratingPage />} />
-          </Route>
-
-          <Route
-            path="/"
-            element={
-              <RequireAuth>
-                <MainLayout />
-              </RequireAuth>
-            }
-          >
-            <Route index element={<TodayPage />} />
-            <Route path="jobs" element={<JobsPage />} />
-            <Route path="email" element={<EmailPage />} />
-            <Route path="dms" element={<DmsPage />} />
-            <Route path="whatsapp" element={<WhatsAppPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-          </Route>
-
-          <Route path="*" element={<OnboardingEntryRedirect />} />
-        </Routes>
-      </OutreachProvider>
-    </HashRouter>
+    <ErrorBoundary>
+      <HashRouter>
+        <OutreachProvider>
+          <Routes>
+            <Route path="/terms" element={<LegalPage kind="terms" />} />
+            <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/permissions" element={<PermissionsPage mode="standalone" />} />
+            <Route path="/onboarding/permissions" element={<PermissionsPage mode="onboarding" />} />
+            <Route path="/onboarding" element={<OnboardingLayout />}>
+              <Route index element={<OnboardingEntryRedirect />} />
+              <Route path="goal" element={<OnboardingGoalPage />} />
+              <Route path="niche" element={<OnboardingNichePage />} />
+              <Route path="dream-hire" element={<OnboardingDreamHirePage />} />
+              <Route path="cv" element={<OnboardingCvPage />} />
+              <Route path="generating" element={<OnboardingGeneratingPage />} />
+            </Route>
+            <Route
+              path="/"
+              element={
+                <RequireAuth>
+                  <MainLayout />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<TodayPage />} />
+              <Route path="jobs" element={<JobsPage />} />
+              <Route path="email" element={<EmailPage />} />
+              <Route path="dms" element={<DmsPage />} />
+              <Route path="whatsapp" element={<WhatsAppPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
+            <Route path="*" element={<OnboardingEntryRedirect />} />
+          </Routes>
+        </OutreachProvider>
+      </HashRouter>
+    </ErrorBoundary>
   );
 }

@@ -219,6 +219,9 @@ interface OutreachContextValue {
   pushSubscribed: boolean;
   enablePushNotifications: () => Promise<PushPermissionState>;
   // Scroll / nav memory
+  theme: 'system' | 'light' | 'dark';
+  resolvedTheme: 'light' | 'dark';
+  setTheme: (next: 'system' | 'light' | 'dark') => void;
   lastAppPath: string;
   setLastAppPath: (path: string) => void;
 }
@@ -404,6 +407,73 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [lastAppPath, setLastAppPath] = useState('/');
+  const [theme, setThemeState] = useState<'system' | 'light' | 'dark'>(() => {
+    try {
+      const saved = window.localStorage.getItem('oa_theme');
+      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+    } catch {
+      // ignore
+    }
+    return 'system';
+  });
+  const [systemDark, setSystemDark] = useState<boolean>(() => {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    } catch {
+      return false;
+    }
+  });
+  const resolvedTheme: 'light' | 'dark' =
+    theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : systemDark ? 'dark' : 'light';
+
+  const setTheme = useCallback((next: 'system' | 'light' | 'dark') => {
+    setThemeState(next);
+    try {
+      window.localStorage.setItem('oa_theme', next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const isDark = resolvedTheme === 'dark';
+    const cls = isDark ? 'gl-dark' : 'gl-light';
+    document.documentElement.classList.remove('gl-light', 'gl-dark');
+    document.documentElement.classList.add(cls);
+    document.body.classList.remove('gl-light', 'gl-dark');
+    document.body.classList.add(cls);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#09090b' : '#ffffff');
+    try {
+      const disp = (window as unknown as { Mach?: { display?: { setSystemBarsTheme?: (t: string) => void; setStatusBarColor?: (c: string, d?: boolean) => void } } }).Mach?.display;
+      disp?.setSystemBarsTheme?.(isDark ? 'dark' : 'light');
+      disp?.setStatusBarColor?.(isDark ? '#09090b' : '#ffffff', !isDark);
+    } catch {
+      // ignore
+    }
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (!authLoading) {
+      const t = window.setTimeout(() => {
+        try {
+          (window as unknown as { __abbadonSplashDone?: () => void }).__abbadonSplashDone?.();
+        } catch {
+          // ignore
+        }
+      }, 60);
+      return () => window.clearTimeout(t);
+    }
+  }, [authLoading]);
 
   // Live Worker + RTDB state (no mock values)
   const [agentStatus, setAgentStatus] = useState<AgentStatusData>({
@@ -434,6 +504,8 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [batteryUnrestricted, setBatteryUnrestricted] = useState(false);
   const [deviceLocked, setDeviceLocked] = useState(false);
   const [plan, setPlan] = useState<PlanSnapshot | null>(null);
+  const planRef = useRef<PlanSnapshot | null>(null);
+  useEffect(() => { planRef.current = plan; }, [plan]);
   const [latestRelease, setLatestRelease] = useState<AppReleaseInfo | null>(null);
   const [installedVersion] = useState(() => getInstalledAppVersionInfo());
   const [showUpdatePrompt, setShowUpdatePrompt] = useState(false);
@@ -829,19 +901,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
-  const requestOverlayAccess = useCallback(async () => {
-    await requestOverlayPermission();
-    setTimeout(() => {
-      void refreshLocalDeviceStatus();
-    }, 1200);
-  }, [refreshLocalDeviceStatus]);
 
-  const requestBatteryExemption = useCallback(async () => {
-    await requestBatteryUnrestricted();
-    setTimeout(() => {
-      void refreshLocalDeviceStatus();
-    }, 1200);
-  }, [refreshLocalDeviceStatus]);
 
   const allPicks = () => {
     const trimmed = ownNiche.trim();
@@ -931,6 +991,20 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       // Ignore native scan errors cleanly
     }
   }, [user]);
+
+  const requestOverlayAccess = useCallback(async () => {
+    await requestOverlayPermission();
+    setTimeout(() => {
+      void refreshLocalDeviceStatus();
+    }, 1200);
+  }, [refreshLocalDeviceStatus]);
+
+  const requestBatteryExemption = useCallback(async () => {
+    await requestBatteryUnrestricted();
+    setTimeout(() => {
+      void refreshLocalDeviceStatus();
+    }, 1200);
+  }, [refreshLocalDeviceStatus]);
 
   useEffect(() => {
     if (!isMachApkRuntime()) return;
@@ -1239,6 +1313,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   }, [installedVersion.versionCode]);
 
   const openPaywall = useCallback((opts?: { reason?: string; featureLabel?: string }) => {
+    if (!planRef.current?.enforcementEnabled) return;
     setPaywallState({ open: true, reason: opts?.reason, featureLabel: opts?.featureLabel });
   }, []);
   const closePaywall = useCallback(() => setPaywallState({ open: false }), []);
@@ -1386,6 +1461,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         pushPermission,
         pushSubscribed,
         enablePushNotifications,
+        theme,
+        resolvedTheme,
+        setTheme,
         lastAppPath,
         setLastAppPath,
       }}

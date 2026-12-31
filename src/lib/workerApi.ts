@@ -130,8 +130,9 @@ export interface LiveWhatsAppLead {
 }
 
 export interface PlanTierLimits {
-  tier: 'free' | 'pro' | string;
+  tier: 'free' | 'pro' | 'premium' | string;
   label: string;
+  priceNgn?: number;
   priceLabel: string;
   dailyEmails: number;
   dailyWhatsapp: number;
@@ -142,13 +143,17 @@ export interface PlanTierLimits {
 }
 
 export interface PlanSnapshot {
-  tier: 'free' | 'pro';
+  tier: 'free' | 'pro' | 'premium';
+  priceNgn?: number;
   status: string;
   renewsAt?: number;
   provider?: string;
   enforcementEnabled: boolean;
   limits: PlanTierLimits;
+  currency?: string;
   proLimits: PlanTierLimits;
+  premiumLimits?: PlanTierLimits;
+  plans?: { free: PlanTierLimits; pro: PlanTierLimits; premium: PlanTierLimits };
   usage: {
     dateKey: string;
     dailyEmails: number;

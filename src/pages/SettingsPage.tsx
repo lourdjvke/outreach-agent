@@ -58,6 +58,8 @@ export function SettingsPage() {
     openUpdatePrompt,
     checkForUpdates,
     openPaywall,
+    theme,
+    setTheme,
   } = useOutreach();
   const [settingsCrumb, setSettingsCrumb] = useState<'all' | 'device' | 'agent' | 'account' | 'plan'>('all');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -342,7 +344,7 @@ export function SettingsPage() {
           { id: 'account', label: 'Account' },
           { id: 'device', label: 'Device' },
           { id: 'agent', label: 'Agent' },
-          { id: 'plan', label: updateAvailable ? 'Plan & Update ●' : 'Plan & App' },
+          { id: 'plan', label: plan?.enforcementEnabled ? (updateAvailable ? 'Plan & Update ●' : 'Plan & App') : (updateAvailable ? 'App ●' : 'App') },
         ] as const).map((item) => (
           <button
             key={item.id}
@@ -369,7 +371,7 @@ export function SettingsPage() {
             {settingsCrumb === 'account' ? 'Account & Google'
               : settingsCrumb === 'device' ? 'Device & Auto-Send'
               : settingsCrumb === 'agent' ? 'AI Agent & Limits'
-              : 'Plan & Updates'}
+              : plan?.enforcementEnabled ? 'Plan & Updates' : 'App & Appearance'}
           </b>
         </div>
       )}
@@ -377,9 +379,45 @@ export function SettingsPage() {
         <div className="oa-col oa-col-full-on-filter">
           <div className="oa-card">
             <div className="oa-card-head-row">
+              <h2>Connectors &amp; appearance</h2>
+            </div>
+            <p>Manage Gmail, WhatsApp, WhatsApp Business, and Telegram auto-send connectors.</p>
+            <button
+              type="button"
+              className="m3-btn-tonal"
+              style={{ marginTop: 10, width: '100%' }}
+              onClick={() => {
+                buzz('detent');
+                navigate('/permissions');
+              }}
+            >
+              <span className="ms" aria-hidden="true">tune</span>
+              <span>Open Permissions &amp; Connectors</span>
+            </button>
+            <div className="ab-theme-row" role="radiogroup" aria-label="Appearance">
+              {(['system', 'light', 'dark'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === t}
+                  className={`ab-theme-chip ${theme === t ? 'is-on' : ''}`}
+                  onClick={() => {
+                    buzz('detent');
+                    setTheme(t);
+                  }}
+                >
+                  {t === 'system' ? 'System' : t === 'light' ? 'Light' : 'Dark'}
+                </button>
+              ))}
+            </div>
+          </div>
+          {plan?.enforcementEnabled && (
+          <div className="oa-card">
+            <div className="oa-card-head-row">
               <h2>Plan &amp; usage</h2>
               <span className="m3-tonal-badge">
-                {plan?.tier === 'pro' ? 'Pro' : 'Free'}{plan?.enforcementEnabled ? '' : ' · Unlimited preview'}
+                {plan?.tier === 'premium' ? 'Premium' : plan?.tier === 'pro' ? 'Pro' : 'Free'}
               </span>
             </div>
             <p>
@@ -411,7 +449,7 @@ export function SettingsPage() {
               }}
             >
               <span className="ms" aria-hidden="true">workspace_premium</span>
-              <span>View Free vs Pro plans</span>
+              <span>View Pro & Premium plans (₦)</span>
             </button>
           </div>
           <div className="oa-card">

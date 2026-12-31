@@ -12,6 +12,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/email': 'Email',
   '/dms': 'DMs',
   '/whatsapp': 'WhatsApp',
+  '/permissions': 'Permissions',
   '/settings': 'Settings',
 };
 
@@ -186,7 +187,7 @@ export function MainLayout() {
         onClose={dismissUpdatePrompt}
       />
       <PaywallSheet
-        open={paywallState.open}
+        open={Boolean(plan?.enforcementEnabled && paywallState.open)}
         plan={plan}
         reason={paywallState.reason}
         featureLabel={paywallState.featureLabel}

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
+import { isMachApkRuntime } from '../lib/machNotify';
 import { buzz, prefersReducedMotion } from '../utils/geometry';
 
 export function OnboardingCvPage() {
@@ -36,7 +37,7 @@ export function OnboardingCvPage() {
     setExiting(true);
     const delay = prefersReducedMotion() ? 0 : 380;
     window.setTimeout(() => {
-      navigate('/onboarding/generating');
+      navigate(isMachApkRuntime() ? '/onboarding/permissions' : '/onboarding/generating');
     }, delay);
   };
 

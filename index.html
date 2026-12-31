@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="gl-light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -7,11 +7,79 @@
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" type="image/png" href="./icon.png" />
     <link rel="apple-touch-icon" href="./icon.png" />
-    <meta name="description" content="Mobile and tablet tactile Abbadon autonomous outreach agent for job hunting, email campaigns, outbound DMs, and WhatsApp leads." />
+    <meta name="description" content="Mobile and tablet tactile Abbadon autonomous outreach agent for job hunting, email campaigns, outbound DMs, WhatsApp, and Telegram leads." />
     <meta property="og:title" content="Abbadon" />
-    <meta property="og:description" content="Mobile and tablet tactile Abbadon autonomous outreach agent for job hunting, email campaigns, outbound DMs, and WhatsApp leads." />
+    <meta property="og:description" content="Mobile and tablet tactile Abbadon autonomous outreach agent for job hunting, email campaigns, outbound DMs, WhatsApp, and Telegram leads." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("oa_theme") || "system";
+          var dark = saved === "dark" || (saved === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          var cls = dark ? "gl-dark" : "gl-light";
+          document.documentElement.classList.remove("gl-light", "gl-dark");
+          document.documentElement.classList.add(cls);
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute("content", dark ? "#09090b" : "#ffffff");
+        } catch (e) {
+          document.documentElement.classList.add("gl-light");
+        }
+      })();
+    </script>
+    <style>
+      #abbadon-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: grid;
+        place-items: center;
+        background: #ffffff;
+        transition: opacity 0.28s ease, visibility 0.28s ease;
+      }
+      html.gl-dark #abbadon-splash {
+        background: #09090b;
+      }
+      #abbadon-splash.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .ab-splash-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 18px;
+      }
+      .ab-splash-blob {
+        width: 72px;
+        height: 72px;
+        border-radius: 26px;
+        background: #4b39e8;
+        animation: abSplashSpin 1.35s cubic-bezier(0.3, 1.4, 0.5, 1) infinite;
+      }
+      html.gl-dark .ab-splash-blob {
+        background: #7c6bff;
+      }
+      .ab-splash-word {
+        font-family: "Roboto Flex", system-ui, -apple-system, sans-serif;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #17152b;
+      }
+      html.gl-dark .ab-splash-word {
+        color: #f4f3ff;
+      }
+      @keyframes abSplashSpin {
+        0% { transform: scale(0.92) rotate(0deg); border-radius: 24px; }
+        50% { transform: scale(1.06) rotate(45deg); border-radius: 34px; }
+        100% { transform: scale(0.92) rotate(90deg); border-radius: 24px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ab-splash-blob { animation: none; }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Roboto+Flex:opsz,wght@8..144,300..800&display=swap" rel="stylesheet" />
@@ -19,8 +87,26 @@
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@700&family=Bungee&family=Monoton&family=Pacifico&family=Rubik+Wet+Paint&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./assets/tactile/tactile-glass.css" />
   </head>
-  <body class="gl-light">
+  <body>
+    <div id="abbadon-splash" role="status" aria-label="Loading Abbadon">
+      <div class="ab-splash-wrap">
+        <div class="ab-splash-blob" aria-hidden="true"></div>
+        <div class="ab-splash-word">Abbadon</div>
+      </div>
+    </div>
     <div id="root"></div>
+    <script>
+      window.__abbadonSplashDone = function () {
+        var el = document.getElementById("abbadon-splash");
+        if (!el || el.classList.contains("is-hidden")) return;
+        el.classList.add("is-hidden");
+        window.setTimeout(function () {
+          if (el && el.parentNode) el.parentNode.removeChild(el);
+        }, 320);
+      };
+      // Safety auto-hide if React takes unusually long or encounters an error boundary
+      window.setTimeout(window.__abbadonSplashDone, 6500);
+    </script>
     <script src="./assets/tactile/tactile-glass.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

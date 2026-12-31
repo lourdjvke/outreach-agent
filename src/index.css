@@ -3746,3 +3746,229 @@ html.gl-dark .auth-gate-loader {
 @media (prefers-reduced-motion: reduce) {
   .perm-scallop { animation: none; }
 }
+
+/* ==========================================================================
+   v1.0.11 Complete Dark Mode Fix + WhatsApp Breathing Room (Zero Box Shadow)
+   ========================================================================== */
+html.gl-dark .oa-shell,
+html.gl-dark main.oa-main,
+html.gl-dark .ob-page-shell,
+html.gl-dark .auth-gate-loader {
+  background: #09090b !important;
+  color: #f4f3ff !important;
+}
+
+html.gl-dark nav.oa-nav {
+  background: rgba(19, 19, 24, 0.96) !important;
+  border-top: 1px solid #2a2a36 !important;
+  box-shadow: none !important;
+}
+
+html.gl-dark nav.oa-nav a {
+  color: #9d9ab0 !important;
+}
+html.gl-dark nav.oa-nav a.on {
+  color: #ffffff !important;
+}
+
+html.gl-dark .oa-card,
+html.gl-dark .oa-row,
+html.gl-dark .lead,
+html.gl-dark .wa-lead-card,
+html.gl-dark .social-post-card,
+html.gl-dark .oa-log-item,
+html.gl-dark .guide-copy-box,
+html.gl-dark .m3-sheet,
+html.gl-dark dialog.oa-dialog,
+html.gl-dark .oa-dialog .sheet {
+  background: #16161d !important;
+  color: #f4f3ff !important;
+  border-color: #2a2a36 !important;
+  box-shadow: none !important;
+}
+
+html.gl-dark .m3-sheet-handle {
+  background: rgba(244, 243, 255, 0.24) !important;
+}
+
+html.gl-dark .m3-release-notes {
+  background: #1e1e28 !important;
+  color: #f4f3ff !important;
+  border: 1px solid #2c2c38 !important;
+}
+
+html.gl-dark .m3-release-notes li {
+  color: #eceaff !important;
+}
+
+.m3-note-check {
+  color: var(--pri, #4b39e8);
+  flex: none;
+  margin-top: 1px;
+}
+
+html.gl-dark .m3-tonal-badge {
+  background: #252246 !important;
+  color: #c9c2ff !important;
+}
+
+html.gl-dark .m3-update-icon {
+  background: #252246 !important;
+  color: #c9c2ff !important;
+}
+
+html.gl-dark .m3-plan-col {
+  background: #1c1c25 !important;
+  border-color: #2c2c38 !important;
+  color: #f4f3ff !important;
+}
+html.gl-dark .m3-plan-col.is-pro {
+  background: #242042 !important;
+  border-color: #5b4df0 !important;
+}
+html.gl-dark .m3-plan-col ul {
+  color: #dcd9ee !important;
+}
+
+/* Fix WhatsApp & Stats Filter Tabs (was white text on white --ink!) */
+html.gl-dark .oa-group button,
+html.gl-dark .stats-window-switch button {
+  background: #1d1d26 !important;
+  color: #b7b3cc !important;
+  border: 1px solid #2c2c38 !important;
+  box-shadow: none !important;
+}
+
+html.gl-dark .oa-group button.on,
+html.gl-dark .stats-window-switch button.on {
+  background: #7c6bff !important;
+  color: #ffffff !important;
+  border-color: #7c6bff !important;
+}
+
+/* WhatsApp action icons, check buttons, copy buttons, alert banners */
+html.gl-dark .wa-copy-btn,
+html.gl-dark .wa-double-check-btn,
+html.gl-dark .copy-icon-btn,
+html.gl-dark .email-recent-dot,
+html.gl-dark .settings-apk-bell-icon,
+html.gl-dark .notif-enable-btn,
+html.gl-dark .settings-signout-btn,
+html.gl-dark .settings-secondary-btn,
+html.gl-dark .auth-google-btn,
+html.gl-dark .dh-tag-chip,
+html.gl-dark .tag,
+html.gl-dark #arrow {
+  background: #22222d !important;
+  color: #f4f3ff !important;
+  border-color: #323241 !important;
+  box-shadow: none !important;
+}
+
+html.gl-dark .wa-double-check-btn.is-done {
+  background: #0d9f6e !important;
+  color: #ffffff !important;
+}
+
+html.gl-dark .oa-alert-banner,
+html.gl-dark .email-setup-link,
+html.gl-dark .field-saved-cue.is-warn {
+  background: #2a1d19 !important;
+  color: #ffd0be !important;
+  border-color: #4f3127 !important;
+}
+
+html.gl-dark .social-fb { background: #162033 !important; color: #dbeafe !important; }
+html.gl-dark .social-ig { background: #2b1622 !important; color: #fce7f3 !important; }
+html.gl-dark .social-li { background: #152230 !important; color: #e0f2fe !important; }
+
+html.gl-dark .plan-meter {
+  background: #1d1d26 !important;
+  color: #f4f3ff !important;
+  border: 1px solid #2c2c38 !important;
+}
+
+html.gl-dark .tog {
+  background: #2a2a36 !important;
+}
+html.gl-dark .tog input::after {
+  background: #f4f3ff !important;
+}
+
+html.gl-dark .field input,
+html.gl-dark .oa-textarea,
+html.gl-dark .dh-add-row input,
+html.gl-dark .oa-in,
+html.gl-dark input,
+html.gl-dark textarea,
+html.gl-dark select {
+  background: #111116 !important;
+  color: #f4f3ff !important;
+  border-color: #2f2f3d !important;
+}
+
+html.gl-dark .line-track,
+html.gl-dark .auth-divider::after {
+  background: #2a2a36 !important;
+}
+
+html.gl-dark .wa-lead-card p,
+html.gl-dark .oa-lead-meta small,
+html.gl-dark .wa-lead-meta small,
+html.gl-dark .oa-empty-flat,
+html.gl-dark .m3-usage-foot {
+  color: #b4b0c9 !important;
+}
+
+html.gl-dark .wa-lead-meta b {
+  color: #f4f3ff !important;
+}
+
+html.gl-dark .oa-round {
+  background: #1d1d26 !important;
+  color: #f4f3ff !important;
+  border: 1px solid #2c2c38 !important;
+}
+
+/* Give "Send on WhatsApp" breathing room on narrow mobile screens! */
+.lead-actions {
+  gap: 6px;
+  align-items: center;
+}
+.lead-actions .send {
+  height: 46px;
+  padding: 0 14px;
+  gap: 7px;
+  font-size: 14px;
+  border-radius: 23px;
+}
+.lead-actions .send img {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.lead-actions .copy-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 20px;
+}
+.lead-actions .copy-icon-btn .ms {
+  font-size: 18px;
+}
+.wa-flag-btn {
+  opacity: 0.78;
+}
+.wa-double-check-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+}
+.wa-double-check-btn .ms {
+  font-size: 19px;
+}
+.wa-filter-group button {
+  padding: 0 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}

@@ -1048,6 +1048,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       Boolean(settings.autoSendWhatsappBusiness) ||
       Boolean(channels.whatsapp) ||
       Boolean(channels.whatsapp_business) ||
+      Boolean(channels.telegram) ||
       Object.values(channels).some(Boolean);
 
     const hasW4b = installedLocalApps.some((a) => a.id === 'whatsapp_business' && a.installed);
@@ -1061,13 +1062,13 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       preferredPkg = 'com.whatsapp.w4b';
     }
 
-    const enabledNow = !paused && anyOptIn && accessibilityReady;
+    const enabledNow = !paused && anyOptIn;
     void syncNativeAutoSendConfig({
       enabled: enabledNow,
       pollUrl: getLocalAppsQueueUrl(user.uid, settings.agentUrl),
       ackUrl: getLocalAppsAckUrl(user.uid, settings.agentUrl),
       preferredWhatsappPackage: preferredPkg,
-      pollIntervalSec: 30,
+      pollIntervalSec: 10,
       returnToApp: settings.autoSendReturnAfter !== false,
     });
   }, [

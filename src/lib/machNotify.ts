@@ -433,11 +433,19 @@ export async function pollLocalOutreachQueueNow(): Promise<void> {
 }
 
 export function getInstalledAppVersionInfo(): { versionName: string; versionCode: number } {
-  const fallback = { versionName: '1.0.9', versionCode: 11 };
-  if (!isMachApkRuntime()) return fallback;
+  const fallback = { versionName: '1.0.11', versionCode: 13 };
   try {
-    const w = window as MachBridgeWindow;
-    const info = w.Mach?.env?.getInfo?.() as Record<string, unknown> | undefined;
+    const win = window as MachBridgeWindow & {
+      __MACH_APP_VERSION__?: { versionName?: string; versionCode?: number };
+    };
+    const injected = win.__MACH_APP_VERSION__;
+    if (injected && (injected.versionName || Number(injected.versionCode) > 0)) {
+      return {
+        versionName: String(injected.versionName || fallback.versionName).trim(),
+        versionCode: Number(injected.versionCode) > 0 ? Math.floor(Number(injected.versionCode)) : fallback.versionCode,
+      };
+    }
+    const info = win.Mach?.env?.getInfo?.() as Record<string, unknown> | undefined;
     const vName = String(info?.versionName || info?.appVersion || '').trim();
     const vCode = Number(info?.versionCode || info?.buildNumber || 0);
     if (vName || vCode > 0) {

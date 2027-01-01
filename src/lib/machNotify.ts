@@ -433,7 +433,7 @@ export async function pollLocalOutreachQueueNow(): Promise<void> {
 }
 
 export function getInstalledAppVersionInfo(): { versionName: string; versionCode: number } {
-  const fallback = { versionName: '1.0.11', versionCode: 13 };
+  const fallback = { versionName: '1.0.12', versionCode: 14 };
   try {
     const win = window as MachBridgeWindow & {
       __MACH_APP_VERSION__?: { versionName?: string; versionCode?: number };
@@ -1100,5 +1100,29 @@ export function stopMachNotify(): void {
   if (pollTimer !== null) {
     window.clearInterval(pollTimer);
     pollTimer = null;
+  }
+}
+
+export async function openBackgroundPopupSettings(): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  try {
+    const w = window as unknown as {
+      Mach?: { env?: { openSpecialPermission?: (id: string) => Promise<unknown> } };
+    };
+    await w.Mach?.env?.openSpecialPermission?.('backgroundPopup');
+  } catch {
+    // ignore
+  }
+}
+
+export async function openFullScreenIntentSettings(): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  try {
+    const w = window as unknown as {
+      Mach?: { env?: { openSpecialPermission?: (id: string) => Promise<unknown> } };
+    };
+    await w.Mach?.env?.openSpecialPermission?.('fullScreenIntent');
+  } catch {
+    // ignore
   }
 }

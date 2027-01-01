@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
-import { isMachApkRuntime, openDeviceAccessibilitySettings, openDeviceListenerSettings } from '../lib/machNotify';
+import { isMachApkRuntime, openBackgroundPopupSettings, openDeviceAccessibilitySettings, openDeviceListenerSettings, openFullScreenIntentSettings } from '../lib/machNotify';
 import { buzz, prefersReducedMotion } from '../utils/geometry';
 
 type ConnectorId = 'gmail' | 'whatsapp' | 'whatsapp_business' | 'telegram';
@@ -798,7 +798,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
               <div className="perm-tip">
                 <span className="ms" aria-hidden="true">tips_and_updates</span>
                 <span>
-                  Sending one WhatsApp or Telegram message manually once helps Abbadon reliably continue sending applications whenever Accessibility is enabled.
+                  On Android 14–16, Accessibility alone does not bypass background launch locks: enable Background pop-up windows (OEM) + Full-screen alerts. If your phone still blocks auto-open, tapping the dispatch notification opens WhatsApp/Telegram directly.
                 </span>
               </div>
 
@@ -850,6 +850,40 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                   }}
                 >
                   {batteryUnrestricted ? 'Active' : 'Allow'}
+                </button>
+              </div>
+
+              <div className="perm-sys-row">
+                <div>
+                  <b>Background pop-up windows</b>
+                  <small>Required on Xiaomi/HyperOS, Tecno &amp; Infinix to open WhatsApp automatically</small>
+                </div>
+                <button
+                  type="button"
+                  className="perm-sys-btn"
+                  onClick={() => {
+                    buzz('toggleOn');
+                    void openBackgroundPopupSettings();
+                  }}
+                >
+                  Open
+                </button>
+              </div>
+
+              <div className="perm-sys-row">
+                <div>
+                  <b>Full-screen alerts (Android 14+)</b>
+                  <small>Lets queued dispatches break through when Abbadon is closed</small>
+                </div>
+                <button
+                  type="button"
+                  className="perm-sys-btn"
+                  onClick={() => {
+                    buzz('toggleOn');
+                    void openFullScreenIntentSettings();
+                  }}
+                >
+                  Allow
                 </button>
               </div>
 

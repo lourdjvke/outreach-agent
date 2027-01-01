@@ -3972,3 +3972,52 @@ html.gl-dark .oa-round {
   font-size: 12.5px;
   white-space: nowrap;
 }
+
+/* "Needs to auto-send" subfield matching bare tactile Permissions rows & toggles */
+.perm-subfield {
+  position: relative;
+  z-index: 1;
+  margin-top: 30px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.perm-subfield-tip {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--mute);
+}
+.perm-row-noicon {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.perm-toggle-simple {
+  position: relative;
+  width: 66px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--border);
+  padding: 0;
+  flex: none;
+  border: 0;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.24s ease;
+}
+.perm-toggle-simple.is-on {
+  background: #1faa55;
+}
+.perm-thumb-simple {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: none;
+  transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), background-color 0.2s ease;
+}
+.perm-toggle-simple.is-on .perm-thumb-simple {
+  transform: translateX(26px);
+  background: #ffffff;
+}

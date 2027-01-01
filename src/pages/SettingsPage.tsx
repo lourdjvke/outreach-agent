@@ -379,7 +379,7 @@ export function SettingsPage() {
         <div className="oa-col oa-col-full-on-filter">
           <div className="oa-card">
             <div className="oa-card-head-row">
-              <h2>Connectors &amp; appearance</h2>
+              <h2>Connectors</h2>
             </div>
             <p>Manage Gmail, WhatsApp, WhatsApp Business, and Telegram auto-send connectors.</p>
             <button
@@ -392,7 +392,7 @@ export function SettingsPage() {
               }}
             >
               <span className="ms" aria-hidden="true">tune</span>
-              <span>Open Permissions &amp; Connectors</span>
+              <span>Connectors</span>
             </button>
             <div className="ab-theme-row" role="radiogroup" aria-label="Appearance">
               {(['system', 'light', 'dark'] as const).map((t) => (

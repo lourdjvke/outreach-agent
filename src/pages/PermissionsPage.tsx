@@ -207,8 +207,6 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
     Boolean(settings.autoSendWhatsappBusiness || settings.autoSendChannels?.whatsapp_business)
   );
   const [tgOn, setTgOn] = useState(Boolean(settings.autoSendChannels?.telegram));
-  const [showSystemPerms, setShowSystemPerms] = useState(!accessibilityReady && isApk);
-
   useEffect(() => {
     if (settings.hasAppPassword) setGmailOn(true);
     if (settings.gmail && !gmailAddr) setGmailAddr(settings.gmail);
@@ -770,141 +768,76 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
       </section>
 
       {isApk && (
-        <section className="perm-system-box" aria-label="Android device permissions">
-          <button
-            type="button"
-            className="perm-system-toggle"
-            onClick={() => {
-              buzz('detent');
-              setShowSystemPerms((v) => !v);
-              void refreshLocalDeviceStatus();
-            }}
-          >
-            <div>
-              <strong>Device permissions</strong>
-              <small>
-                {accessibilityReady
-                  ? 'Accessibility active · ready for WhatsApp & Telegram'
-                  : 'Required for silent background sending'}
-              </small>
-            </div>
-            <span className="ms" aria-hidden="true">
-              {showSystemPerms ? 'expand_less' : 'expand_more'}
-            </span>
-          </button>
-
-          {showSystemPerms && (
-            <div className="perm-system-body">
-              <div className="perm-tip">
-                <span className="ms" aria-hidden="true">tips_and_updates</span>
-                <span>
-                  On Android 14–16, Accessibility alone does not bypass background launch locks: enable Background pop-up windows (OEM) + Full-screen alerts. If your phone still blocks auto-open, tapping the dispatch notification opens WhatsApp/Telegram directly.
-                </span>
-              </div>
-
-              <div className="perm-sys-row">
-                <div>
-                  <b>Accessibility service</b>
-                  <small>{accessibilityReady ? 'Enabled' : 'Needed to tap Send and return to Abbadon'}</small>
-                </div>
-                <button
-                  type="button"
-                  className={`perm-sys-btn ${accessibilityReady ? 'is-ok' : ''}`}
+        <section className="perm-subfield" aria-label="Needs to auto-send">
+          <div className="perm-subfield-head">
+            <p className="perm-eyebrow" style={{ marginBottom: 4 }}>NEEDS TO AUTO-SEND</p>
+            <p className="perm-subfield-tip">
+              Sending one WhatsApp or Telegram message manually once helps Abbadon continue sending reliably while Accessibility is on.
+            </p>
+          </div>
+          <div className="perm-list" style={{ marginTop: 10 }}>
+            {[
+              {
+                key: 'a11y',
+                name: 'Accessibility service',
+                desc: accessibilityReady ? 'Active · can tap Send & return' : 'Required to tap Send & return automatically',
+                on: accessibilityReady,
+                action: () => void openDeviceAccessibilitySettings(),
+              },
+              {
+                key: 'overlay',
+                name: 'Display over other apps',
+                desc: overlayReady ? 'Active · smooth return enabled' : 'Helps open & return cleanly in background',
+                on: overlayReady,
+                action: () => void requestOverlayAccess(),
+              },
+              {
+                key: 'battery',
+                name: 'Unrestricted battery',
+                desc: batteryUnrestricted ? 'Active · survives sleep & reboot' : 'Keeps queues running with screen off',
+                on: batteryUnrestricted,
+                action: () => void requestBatteryExemption(),
+              },
+              {
+                key: 'listener',
+                name: 'Notification access',
+                desc: listenerReady ? 'Active · tracks replies & dedupes' : 'Optional · tracks replies & avoids duplicates',
+                on: listenerReady,
+                action: () => void openDeviceListenerSettings(),
+              },
+            ].map((item) => (
+              <article key={item.key} className={`perm-option ${item.on ? 'is-ready' : ''}`}>
+                <div
+                  className="perm-row perm-row-noicon"
                   onClick={() => {
                     buzz('toggleOn');
-                    void openDeviceAccessibilitySettings();
+                    item.action();
+                    window.setTimeout(() => void refreshLocalDeviceStatus(), 900);
                   }}
                 >
-                  {accessibilityReady ? 'Active' : 'Enable'}
-                </button>
-              </div>
-
-              <div className="perm-sys-row">
-                <div>
-                  <b>Display over other apps</b>
-                  <small>{overlayReady ? 'Enabled' : 'Helps smooth return after sending'}</small>
+                  <div className="perm-meta">
+                    <h2>{item.name}</h2>
+                    <p>{item.desc}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.on}
+                    aria-label={item.name}
+                    className={`perm-toggle-simple ${item.on ? 'is-on' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      buzz('toggleOn');
+                      item.action();
+                      window.setTimeout(() => void refreshLocalDeviceStatus(), 900);
+                    }}
+                  >
+                    <span className="perm-thumb-simple" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className={`perm-sys-btn ${overlayReady ? 'is-ok' : ''}`}
-                  onClick={() => {
-                    buzz('toggleOn');
-                    void requestOverlayAccess();
-                  }}
-                >
-                  {overlayReady ? 'Active' : 'Allow'}
-                </button>
-              </div>
-
-              <div className="perm-sys-row">
-                <div>
-                  <b>Unrestricted battery</b>
-                  <small>{batteryUnrestricted ? 'Enabled' : 'Keeps queues alive in background & after reboot'}</small>
-                </div>
-                <button
-                  type="button"
-                  className={`perm-sys-btn ${batteryUnrestricted ? 'is-ok' : ''}`}
-                  onClick={() => {
-                    buzz('toggleOn');
-                    void requestBatteryExemption();
-                  }}
-                >
-                  {batteryUnrestricted ? 'Active' : 'Allow'}
-                </button>
-              </div>
-
-              <div className="perm-sys-row">
-                <div>
-                  <b>Background pop-up windows</b>
-                  <small>Required on Xiaomi/HyperOS, Tecno &amp; Infinix to open WhatsApp automatically</small>
-                </div>
-                <button
-                  type="button"
-                  className="perm-sys-btn"
-                  onClick={() => {
-                    buzz('toggleOn');
-                    void openBackgroundPopupSettings();
-                  }}
-                >
-                  Open
-                </button>
-              </div>
-
-              <div className="perm-sys-row">
-                <div>
-                  <b>Full-screen alerts (Android 14+)</b>
-                  <small>Lets queued dispatches break through when Abbadon is closed</small>
-                </div>
-                <button
-                  type="button"
-                  className="perm-sys-btn"
-                  onClick={() => {
-                    buzz('toggleOn');
-                    void openFullScreenIntentSettings();
-                  }}
-                >
-                  Allow
-                </button>
-              </div>
-
-              <div className="perm-sys-row">
-                <div>
-                  <b>Notification access</b>
-                  <small>{listenerReady ? 'Enabled' : 'Optional · deduplicates & tracks replies'}</small>
-                </div>
-                <button
-                  type="button"
-                  className={`perm-sys-btn ${listenerReady ? 'is-ok' : ''}`}
-                  onClick={() => {
-                    buzz('toggleOn');
-                    void openDeviceListenerSettings();
-                  }}
-                >
-                  {listenerReady ? 'Active' : 'Enable'}
-                </button>
-              </div>
-            </div>
-          )}
+              </article>
+            ))}
+          </div>
         </section>
       )}
 

@@ -7,7 +7,7 @@ import { MORPH_SHAPES, buzz, polyClip, prefersReducedMotion } from '../utils/geo
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { user, authLoading, onboarded, signInGoogle, signInEmail } = useOutreach();
+  const { user, authLoading, onboarded, authGateError, clearAuthGateError, signInGoogle, signInEmail } = useOutreach();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -81,7 +81,8 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      await signInEmail(cleanEmail, password);
+      clearAuthGateError();
+      await signInEmail(cleanEmail, password, { loginOnly: true });
       buzz('successCascade');
     } catch (err) {
       setError(formatAuthError(err));
@@ -95,7 +96,8 @@ export function LoginPage() {
     setError(null);
     setGoogleBusy(true);
     try {
-      await signInGoogle();
+      clearAuthGateError();
+      await signInGoogle({ loginOnly: true });
       buzz('successCascade');
     } catch (err) {
       setError(formatAuthError(err));
@@ -139,7 +141,7 @@ export function LoginPage() {
 
         <div className="auth-heading">
           <h1>Welcome back</h1>
-          <p className="auth-sub">Log in to pick up where you left off.</p>
+          <p className="auth-sub">Existing accounts only. New here? Start onboarding first.</p>
         </div>
 
         <form ref={formRef} className="auth-form" onSubmit={handleSubmit} noValidate>
@@ -194,9 +196,9 @@ export function LoginPage() {
             </div>
           </div>
 
-          {error && (
+          {(error || authGateError) && (
             <p className="auth-error" role="alert">
-              {error}
+              {error || authGateError}
             </p>
           )}
 
@@ -226,6 +228,14 @@ export function LoginPage() {
           />
           <span>{googleBusy ? 'Connecting Google…' : 'Continue with Google'}</span>
         </button>
+        <Link
+          to="/onboarding/goal"
+          className="ob-login-link"
+          style={{ marginTop: 14, fontSize: 13.5 }}
+          onClick={() => buzz('detent')}
+        >
+          Need an account? Start onboarding
+        </Link>
       </div>
     </div>
   );

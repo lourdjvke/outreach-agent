@@ -4,12 +4,14 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  AtSign,
   BadgeCheck,
   BatteryCharging,
   BatteryLow,
   Bell,
   BellOff,
   Briefcase,
+  Calendar,
   Check,
   CheckCheck,
   ChevronRight,
@@ -30,13 +32,16 @@ import {
   Lock,
   LockOpen,
   Mail,
+  MapPin,
   Maximize2,
   MessageCircle,
   MessageSquare,
   MessagesSquare,
   Mic,
   Minimize2,
+  Palette,
   Pause,
+  Phone,
   Play,
   Plus,
   Radar,
@@ -50,6 +55,7 @@ import {
   Target,
   Trash2,
   Upload,
+  User,
   UserX,
   Wallet,
   X,
@@ -63,6 +69,7 @@ export type IconName =
   | 'mail'
   | 'forum'
   | 'chat'
+  | 'message'
   | 'portfolio'
   | 'globe'
   | 'public'
@@ -112,6 +119,13 @@ export type IconName =
   | 'collapse_content'
   | 'warning'
   | 'person_off'
+  | 'user'
+  | 'phone'
+  | 'at_sign'
+  | 'palette'
+  | 'file_text'
+  | 'map_pin'
+  | 'calendar'
   | 'target'
   | 'radar'
   | 'code'
@@ -179,6 +193,13 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   collapse_content: Minimize2,
   warning: AlertTriangle,
   person_off: UserX,
+  user: User,
+  phone: Phone,
+  at_sign: AtSign,
+  palette: Palette,
+  file_text: FileText,
+  map_pin: MapPin,
+  calendar: Calendar,
   target: Target,
   radar: Radar,
   code: Code2,

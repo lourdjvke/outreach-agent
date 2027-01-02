@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
 import { formatAuthError } from '../lib/firebase';
 import { MORPH_SHAPES, buzz, polyClip, prefersReducedMotion } from '../utils/geometry';
@@ -9,7 +9,7 @@ type AuthMode = 'signup' | 'signin';
 
 export function OnboardingGeneratingPage() {
   const navigate = useNavigate();
-  const { user, onboarded, acceptedLegal, setAcceptedLegal, signInGoogle, signInEmail, signUpEmail } = useOutreach();
+  const { user, authLoading, onboarded, canFinishOnboarding, acceptedLegal, setAcceptedLegal, signInGoogle, signInEmail, signUpEmail } = useOutreach();
 
   const [mode, setMode] = useState<AuthMode>('signup');
   const [email, setEmail] = useState('');
@@ -29,6 +29,10 @@ export function OnboardingGeneratingPage() {
       navigate('/', { replace: true });
     }
   }, [user, onboarded, navigate]);
+
+  if (!authLoading && !(user && onboarded) && !canFinishOnboarding) {
+    return <Navigate to="/onboarding/goal" replace />;
+  }
 
   // Morphing violet backdrop shape behind the centered inverted walking doodle GIF
   useEffect(() => {

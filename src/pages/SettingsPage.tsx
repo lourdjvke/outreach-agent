@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Link, useNavigate } from 'react-router-dom';
+import { FloatingInput, FloatingTextarea } from '../components/FloatingInput';
 import { TactileRange } from '../components/TactileRange';
 import { useOutreach } from '../context/OutreachContext';
 import {
@@ -32,7 +33,9 @@ export function SettingsPage() {
     updateSetting,
     updateLocalAutoSendChannel,
     installedLocalApps,
+    accessibilityEnabled,
     accessibilityReady,
+    listenerEnabled,
     listenerReady,
     overlayReady,
     batteryUnrestricted,
@@ -110,7 +113,6 @@ export function SettingsPage() {
   const [agentDraft, setAgentDraft] = useState(settings.agentUrl);
   const [gmailDraft, setGmailDraft] = useState(settings.gmail);
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
 
   const [dreamHireDraft, setDreamHireDraft] = useState(dreamHireData.text || '');
   const [newTagDraft, setNewTagDraft] = useState('');
@@ -433,8 +435,8 @@ export function SettingsPage() {
             </div>
             <p>
               {portfolio?.machAapConfigured
-                ? `Hosting connected to ${portfolio.machAapProjectSlug}. If no portfolio URL is set, your AI can convert a Framer template via framer-2-html or build from Dribbble/Behance and host it automatically.`
-                : 'Connect your Mach AAP so your AI can build and host a portfolio automatically from Framer templates or custom references.'}
+                ? `Connected (no token required)${portfolio.machAapProjectSlug ? ` · ${portfolio.machAapProjectSlug}` : ' · AI picks an available slug from your name'}. If no portfolio URL is set, your AI converts a Framer template via framer-2-html or builds from Dribbble/Behance and hosts it automatically.`
+                : 'Connect your Mach AAP URL (no token needed) so your AI can build and host a portfolio automatically from your name & socials.'}
             </p>
             <button
               type="button"
@@ -650,15 +652,14 @@ export function SettingsPage() {
             </button>
           </div>
 
-          <label className="field">
-            Custom Worker address (optional)
-            <input
-              type="url"
-              value={agentDraft}
-              onChange={(e) => setAgentDraft(e.target.value)}
-              placeholder="https://outreach-agent-api.levity-build.workers.dev"
-            />
-          </label>
+          <FloatingInput
+            label="Custom Worker address (optional)"
+            icon="link"
+            type="url"
+            value={agentDraft}
+            onChange={(e) => setAgentDraft(e.target.value)}
+            placeholder="https://outreach-agent-api.levity-build.workers.dev"
+          />
           <div className="settings-btn-row">
             <button
               type="button"
@@ -679,65 +680,62 @@ export function SettingsPage() {
 
         <div className="oa-card">
           <h2 className="tactile-color-coral">Instructions &amp; rules</h2>
-          <label className="field">
-            Non-negotiables (one per line)
-            <textarea
-              className="oa-textarea"
-              rows={3}
-              value={nonNegDraft}
-              onChange={(e) => setNonNegDraft(e.target.value)}
-              placeholder="Only remote roles&#10;No unpaid internships"
-            />
-          </label>
-          <label className="field">
-            General preferences (one per line)
-            <textarea
-              className="oa-textarea"
-              rows={2}
-              value={prefsDraft}
-              onChange={(e) => setPrefsDraft(e.target.value)}
-              placeholder="Early-stage startups&#10;Async teams"
-            />
-          </label>
-          <label className="field">
-            Extra instructions
-            <textarea
-              className="oa-textarea"
-              rows={2}
-              value={explicitDraft}
-              onChange={(e) => setExplicitDraft(e.target.value)}
-              placeholder="How your agent should evaluate roles and introduce you"
-            />
-          </label>
-          <label className="field">
-            Search keywords (comma-separated)
-            <input
-              type="text"
-              value={keywordsDraft}
-              onChange={(e) => setKeywordsDraft(e.target.value)}
-              placeholder="Shopify, React, AI automation"
-            />
-          </label>
+          <FloatingTextarea
+            label="Non-negotiables (one per line)"
+            icon="warning"
+            accent="coral"
+            rows={3}
+            value={nonNegDraft}
+            onChange={(e) => setNonNegDraft(e.target.value)}
+            placeholder="Only remote roles&#10;No unpaid internships"
+          />
+          <FloatingTextarea
+            label="General preferences (one per line)"
+            icon="sparkles"
+            accent="coral"
+            rows={2}
+            value={prefsDraft}
+            onChange={(e) => setPrefsDraft(e.target.value)}
+            placeholder="Early-stage startups&#10;Async teams"
+          />
+          <FloatingTextarea
+            label="Extra instructions"
+            icon="file_text"
+            accent="coral"
+            rows={2}
+            value={explicitDraft}
+            onChange={(e) => setExplicitDraft(e.target.value)}
+            placeholder="How your agent should evaluate roles and introduce you"
+          />
+          <FloatingInput
+            label="Search keywords (comma-separated)"
+            icon="target"
+            accent="coral"
+            value={keywordsDraft}
+            onChange={(e) => setKeywordsDraft(e.target.value)}
+            placeholder="Shopify, React, AI automation"
+          />
           <div className="settings-split-fields">
-            <label className="field" style={{ flex: 1 }}>
-              Locations
-              <input
-                type="text"
-                value={locationsDraft}
-                onChange={(e) => setLocationsDraft(e.target.value)}
-                placeholder="Remote, US"
-              />
-            </label>
-            <label className="field" style={{ width: 96 }}>
-              Days fresh
-              <input
-                type="number"
-                min={1}
-                max={90}
-                value={recencyDraft}
-                onChange={(e) => setRecencyDraft(e.target.value)}
-              />
-            </label>
+            <FloatingInput
+              label="Locations"
+              icon="map_pin"
+              accent="coral"
+              className="settings-split-flex"
+              value={locationsDraft}
+              onChange={(e) => setLocationsDraft(e.target.value)}
+              placeholder="Remote, US"
+            />
+            <FloatingInput
+              label="Days fresh"
+              icon="calendar"
+              accent="coral"
+              type="number"
+              min={1}
+              max={90}
+              className="settings-split-days"
+              value={recencyDraft}
+              onChange={(e) => setRecencyDraft(e.target.value)}
+            />
           </div>
           <button
             type="button"
@@ -750,50 +748,39 @@ export function SettingsPage() {
 
         <div className="oa-card">
           <h2 className="tactile-color-blue">Google account</h2>
-          <label className="field">
-            <span className="field-label-row">
-              <span>Gmail address</span>
-              {Boolean(settings.gmail) && (
-                <span className="field-saved-cue">Saved</span>
-              )}
-            </span>
-            <input
-              type="email"
-              autoComplete="email"
-              className={gmailDraft.trim() ? 'is-configured' : ''}
-              value={gmailDraft}
-              onChange={(e) => setGmailDraft(e.target.value)}
-              placeholder={settings.gmail || user?.email || 'you@gmail.com'}
-            />
-          </label>
-          <label className="field">
-            <span className="field-label-row">
-              <span>Google app password</span>
-              {settings.hasAppPassword ? (
-                <span className="field-saved-cue is-green">
-                  Saved · •••• {settings.appPasswordHint || '••••'}
-                </span>
-              ) : settings.needsAppPasswordReentry ? (
-                <span className="field-saved-cue is-warn">
-                  Re-enter once · •••• {settings.appPasswordHint || '••••'}
-                </span>
-              ) : null}
-            </span>
-            <input
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              className={(settings.hasAppPassword || settings.needsAppPasswordReentry) && !password ? 'is-saved-secret' : ''}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={
-                settings.hasAppPassword
-                  ? `Saved · •••• •••• •••• ${settings.appPasswordHint || '••••'}`
-                  : settings.needsAppPasswordReentry
-                  ? `Re-enter once · •••• •••• •••• ${settings.appPasswordHint || '••••'}`
-                  : '16-character app password'
-              }
-            />
-          </label>
+          <FloatingInput
+            label={settings.gmail ? `Gmail address · Saved` : 'Gmail address'}
+            icon="mail"
+            accent="blue"
+            type="email"
+            autoComplete="email"
+            value={gmailDraft}
+            onChange={(e) => setGmailDraft(e.target.value)}
+            placeholder={settings.gmail || user?.email || 'you@gmail.com'}
+          />
+          <FloatingInput
+            label={
+              settings.hasAppPassword
+                ? `Google app password · Saved •••• ${settings.appPasswordHint || '••••'}`
+                : settings.needsAppPasswordReentry
+                ? `Google app password · Re-enter once •••• ${settings.appPasswordHint || '••••'}`
+                : 'Google app password'
+            }
+            icon="key"
+            accent="green"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            valid={password.replace(/[^a-z]/gi, '').length === 16 || settings.hasAppPassword}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder={
+              settings.hasAppPassword
+                ? `Saved · •••• •••• •••• ${settings.appPasswordHint || '••••'}`
+                : settings.needsAppPasswordReentry
+                ? `Re-enter once · •••• •••• •••• ${settings.appPasswordHint || '••••'}`
+                : '16-character app password'
+            }
+          />
           <div className="note">
             <Icon name={settings.hasAppPassword ? 'verified_user' : settings.needsAppPasswordReentry ? 'key' : 'lock'} size={18} />
             <span>
@@ -810,17 +797,7 @@ export function SettingsPage() {
               )}
             </span>
           </div>
-          <label className="field" style={{ fontWeight: 400 }}>
-            <button
-              type="button"
-              onClick={() => {
-                setShowPassword((prev) => !prev);
-                buzz('detent');
-              }}
-            >
-              {showPassword ? 'Hide password' : 'Show password'}
-            </button>
-          </label>
+
           <button
             type="button"
             className="cta tc tactile-bg-violet"
@@ -860,7 +837,7 @@ export function SettingsPage() {
                 }}
               >
                 <Icon name="accessibility_new" size={18} />
-                <span>Enable Android Accessibility (Auto-Tap Send)</span>
+                <span>{accessibilityEnabled ? 'Accessibility sleeping — re-enable in Android Settings' : 'Enable Android Accessibility (Auto-Tap Send)'}</span>
               </button>
             ) : (
               <div
@@ -886,7 +863,7 @@ export function SettingsPage() {
                 }}
               >
                 <Icon name="notifications_active" size={18} />
-                <span>Allow Notification Access (Zero-Open Silent Replies)</span>
+                <span>{listenerEnabled ? 'Notification Access allowed — waiting to bind' : 'Allow Notification Access (Zero-Open Silent Replies)'}</span>
               </button>
             ) : (
               <div
@@ -950,47 +927,33 @@ export function SettingsPage() {
                 </div>
               </div>
             )}
-            <div
-              className="oa-card"
-              style={{
-                marginTop: 6,
-                marginBottom: 16,
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                borderRadius: 12,
-                padding: '14px 16px',
-              }}
-            >
+            <div className="settings-lockscreen-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <Icon name="screen_lock_portrait" size={22} className="tactile-color-blue" />
+                <Icon name="screen_lock_portrait" size={20} className="tactile-color-blue" />
                 <div style={{ flex: 1 }}>
-                  <b style={{ fontSize: '0.94rem', display: 'block' }}>Screen-Off & Lockscreen Outreach</b>
-                  <small style={{ opacity: 0.75 }}>How queued auto-sends dispatch without interrupting you</small>
+                  <b style={{ fontSize: '0.94rem', display: 'block' }}>Screen-Off &amp; Lockscreen Outreach</b>
+                  <small style={{ opacity: 0.78 }}>How queued auto-sends dispatch without interrupting you</small>
                 </div>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.82rem', lineHeight: 1.45, opacity: 0.9 }}>
-                <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(0,0,0,0.2)' }}>
-                  <b style={{ display: 'block', color: 'var(--oa-primary-text, #fff)', marginBottom: 2 }}>
-                    ① Screen-Off Immediate Send (Swipe / Smart Lock)
-                  </b>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.82rem', lineHeight: 1.45 }}>
+                <div className="settings-lockstep-box">
+                  <b>1. Screen-Off Immediate Send (Swipe / Smart Lock)</b>
                   <span>
                     When your device uses Swipe/None lock or Extend Unlock (Smart Lock), Abbadon wakes the screen, auto-taps Send via local WhatsApp/apps, and returns to sleep cleanly.
                   </span>
                 </div>
-                <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(0,0,0,0.2)' }}>
-                  <b style={{ display: 'block', color: 'var(--oa-primary-text, #fff)', marginBottom: 2 }}>
-                    ② Instant Auto-Send on Unlock (PIN / Fingerprint)
-                  </b>
+                <div className="settings-lockstep-box">
+                  <b>2. Instant Auto-Send on Unlock (PIN / Fingerprint)</b>
                   <span>
-                    When secured by a PIN, pattern, or fingerprint, Android blocks window touches for security. Abbadon latches onto the background service, holds queued outreach in memory, and triggers sending the moment you unlock your phone—no need to open Abbadon!
+                    When secured by PIN, pattern, or fingerprint, Abbadon holds queued outreach in background memory and dispatches the moment you unlock — no need to open Abbadon.
                   </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, opacity: 0.8, fontSize: '0.78rem' }}>
-                  <Icon name={deviceLocked ? 'lock' : 'lock_open'} size={16} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, opacity: 0.82, fontSize: '0.78rem' }}>
+                  <Icon name={deviceLocked ? 'lock' : 'lock_open'} size={15} />
                   <span>
                     {deviceLocked
-                      ? 'Keyguard currently locked: Queued items will dispatch the instant you unlock'
-                      : 'Keyguard unlocked: Outreach will dispatch immediately'}
+                      ? 'Keyguard currently locked: queued items dispatch the instant you unlock'
+                      : 'Keyguard unlocked: outreach dispatches immediately'}
                   </span>
                 </div>
               </div>

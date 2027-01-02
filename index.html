@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="gl-light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#faf9f6" />
-    <title>Abbadon</title>
-    <meta name="description" content="Mobile and tablet tactile Abbadon autonomous outreach agent for job hunting, GTM engineering, email campaigns, WhatsApp, and Telegram leads." />
-    <meta property="og:title" content="Abbadon" />
-    <meta property="og:description" content="Mobile and tablet tactile Abbadon autonomous outreach agent for job hunting, GTM engineering, email campaigns, WhatsApp, and Telegram leads." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f1e8" />
+    <title>Abbadon — Autonomous Outreach &amp; GTM Agent</title>
+    <meta name="description" content="Autonomous job hunt &amp; GTM outreach agent by Abbadon. Connect Gmail, portfolio &amp; Mach AAP, prompt guides, and automated email, WhatsApp, and Telegram outreach." />
+    <meta property="og:title" content="Abbadon — Autonomous Outreach &amp; GTM Agent" />
+    <meta property="og:description" content="Your autonomous outreach agent for GTM engineering, email campaigns, WhatsApp, and Telegram leads." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <script>
@@ -19,7 +19,7 @@
           document.documentElement.classList.remove("gl-light", "gl-dark");
           document.documentElement.classList.add(cls);
           var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute("content", dark ? "#0b0b0f" : "#faf9f6");
+          if (m) m.setAttribute("content", dark ? "#141210" : "#f5f1e8");
         } catch (e) {
           document.documentElement.classList.add("gl-light");
         }
@@ -34,62 +34,85 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        background: #faf9f6;
+        background: #f5f1e8;
         color: #17152b;
-        transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.42s ease;
+        transition: opacity 0.48s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.48s ease;
         overflow: hidden;
       }
       html.gl-dark #abbadon-splash {
-        background: #0b0b0f;
-        color: #f4f3ff;
+        background: #141210;
+        color: #f4efe6;
       }
       #abbadon-splash.is-hidden {
         opacity: 0;
         visibility: hidden;
         pointer-events: none;
       }
+      .ab-splash-bg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+        pointer-events: none;
+        user-select: none;
+        transform: scale(1.03);
+        animation: abSplashBgBreathe 8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      .ab-splash-bg-dark { display: none; }
+      html.gl-dark .ab-splash-bg-light { display: none; }
+      html.gl-dark .ab-splash-bg-dark { display: block; }
+      @keyframes abSplashBgBreathe {
+        0% { transform: scale(1.06); }
+        100% { transform: scale(1); }
+      }
       .ab-splash-stage {
         position: relative;
+        z-index: 2;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
         width: 100%;
         height: 100dvh;
-        gap: 28px;
+        gap: 24px;
         padding: 32px;
       }
       .ab-splash-svg {
-        width: 104px;
-        height: 104px;
+        width: 108px;
+        height: 108px;
         display: block;
         overflow: visible;
       }
       .ab-splash-shape {
-        fill: #4b39e8;
+        fill: #1b1815;
+        opacity: 0.9;
         transition: fill 0.6s ease;
       }
       html.gl-dark .ab-splash-shape {
-        fill: #8475ff;
+        fill: #f4efe6;
+        opacity: 0.94;
       }
       .ab-splash-word {
         font-family: "Roboto Flex", system-ui, -apple-system, sans-serif;
-        font-size: 19px;
+        font-size: 20px;
         font-weight: 600;
         letter-spacing: -0.025em;
-        color: #17152b;
+        color: #1b1815;
         opacity: 0;
         transform: translateY(8px);
-        animation: abWordReveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.18s forwards;
+        animation: abWordReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards;
       }
       html.gl-dark .ab-splash-word {
-        color: #f4f3ff;
+        color: #f4efe6;
       }
       @keyframes abWordReveal {
-        to { opacity: 1; transform: translateY(0); }
+        to { opacity: 0.92; transform: translateY(0); }
       }
       @media (prefers-reduced-motion: reduce) {
-        .ab-splash-word { opacity: 1; transform: none; animation: none; }
+        .ab-splash-bg { animation: none; transform: none; }
+        .ab-splash-word { opacity: 0.92; transform: none; animation: none; }
       }
     </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -100,6 +123,8 @@
   </head>
   <body>
     <div id="abbadon-splash" role="status" aria-label="Loading Abbadon">
+      <img class="ab-splash-bg ab-splash-bg-light" src="./assets/splash-bg-light.jpg" alt="" aria-hidden="true" />
+      <img class="ab-splash-bg ab-splash-bg-dark" src="./assets/splash-bg-dark.jpg" alt="" aria-hidden="true" />
       <div class="ab-splash-stage">
         <svg class="ab-splash-svg" viewBox="0 0 120 120" aria-hidden="true">
           <path id="ab-splash-path" class="ab-splash-shape" d="M60 22 C86 22 98 34 98 60 C98 86 86 98 60 98 C34 98 22 86 22 60 C22 34 34 22 60 22 Z" />
@@ -117,18 +142,14 @@
         function polar(kind, t) {
           var c = Math.cos(t), s = Math.sin(t), r = 1;
           if (kind === 0) {
-            // Calm squircle
             return [Math.sign(c) * Math.pow(Math.abs(c), 0.72), Math.sign(s) * Math.pow(Math.abs(s), 0.72)];
           } else if (kind === 1) {
-            // Soft 4-petal editorial mark
             r = 0.84 + 0.17 * Math.cos(4 * t);
             return [c * r, s * r];
           } else if (kind === 2) {
-            // Gentle 6-lobe organic bloom
             r = 0.88 + 0.12 * Math.sin(6 * t);
             return [c * r, s * r];
           } else {
-            // Rounded diamond
             r = 0.96 / Math.pow(Math.abs(c) + Math.abs(s), 0.78);
             return [c * r, s * r];
           }
@@ -142,7 +163,6 @@
           var a = Math.floor(elapsed) % 4;
           var b = (a + 1) % 4;
           var local = elapsed - Math.floor(elapsed);
-          // Calm hold then fluid morph
           var p = local < 0.36 ? 0 : ease((local - 0.36) / 0.64);
           var R = 36, rot = (now - start) * 0.00018;
           var d = "";
@@ -169,7 +189,7 @@
           el.classList.add("is-hidden");
           window.setTimeout(function () {
             if (el && el.parentNode) el.parentNode.removeChild(el);
-          }, 480);
+          }, 500);
         };
         window.setTimeout(window.__abbadonSplashDone, 6000);
       })();

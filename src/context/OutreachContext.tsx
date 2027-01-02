@@ -124,6 +124,9 @@ interface OutreachContextValue {
   authLoading: boolean;
   onboarded: boolean;
   readyForAuth: boolean;
+  canFinishOnboarding: boolean;
+  authGateError: string | null;
+  clearAuthGateError: () => void;
   setReadyForAuth: (v: boolean) => void;
   goal: string;
   setGoal: (v: string) => void;
@@ -145,14 +148,14 @@ interface OutreachContextValue {
   portfolio: PortfolioData | null;
   promptTemplates: PromptTemplate[];
   healthCheck: HealthCheckData | null;
-  savePortfolio: (payload: Partial<PortfolioData> & { machAapToken?: string; clearMachAapToken?: boolean }) => Promise<PortfolioData>;
+  savePortfolio: (payload: Partial<PortfolioData>) => Promise<PortfolioData>;
   createPromptTemplate: (payload: Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt' | 'guideUrl'>) => Promise<{ ok: boolean; paywall?: boolean; template?: PromptTemplate; error?: string }>;
   updatePromptTemplate: (id: string, payload: Partial<Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt' | 'guideUrl'>>) => Promise<PromptTemplate>;
   deletePromptTemplate: (id: string) => Promise<void>;
   uploadCvFile: (file: File) => Promise<CvStatusData>;
   // Auth methods
-  signInGoogle: () => Promise<User>;
-  signInEmail: (email: string, password: string) => Promise<User>;
+  signInGoogle: (opts?: { loginOnly?: boolean }) => Promise<User>;
+  signInEmail: (email: string, password: string, opts?: { loginOnly?: boolean }) => Promise<User>;
   signUpEmail: (email: string, password: string) => Promise<User>;
   signOutUser: () => Promise<void>;
   // App state
@@ -178,7 +181,9 @@ interface OutreachContextValue {
   ) => Promise<void>;
   updateLocalAutoSendChannel: (channelId: string, enabled: boolean) => Promise<void>;
   installedLocalApps: DetectedLocalAppChannel[];
+  accessibilityEnabled: boolean;
   accessibilityReady: boolean;
+  listenerEnabled: boolean;
   listenerReady: boolean;
   overlayReady: boolean;
   batteryUnrestricted: boolean;
@@ -291,6 +296,29 @@ function writeLocalDraft(draft: LocalOnboardingDraft): void {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function isOnboardingDraftComplete(draft: {
+  goal?: string;
+  selectedNiches?: string[];
+  ownNiche?: string;
+  dreamHire?: string;
+  about?: string;
+  uploadedFileName?: string | null;
+  uploaded?: boolean;
+}): boolean {
+  const hasGoal = Boolean((draft.goal || "").trim());
+  const hasNiche = Boolean(
+    (Array.isArray(draft.selectedNiches) && draft.selectedNiches.length > 0) ||
+    (draft.ownNiche || "").trim()
+  );
+  const hasDreamHire = Boolean((draft.dreamHire || "").trim());
+  const hasCv = Boolean(
+    (draft.about || "").trim() ||
+    draft.uploaded ||
+    draft.uploadedFileName
+  );
+  return hasGoal && hasNiche && hasDreamHire && hasCv;
 }
 
 function buildCvFromData(
@@ -409,7 +437,11 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [dreamHire, setDreamHire] = useState(initialDraft.dreamHire);
   const [acceptedLegal, setAcceptedLegal] = useState(Boolean(initialDraft.acceptedLegal));
   const [about, setAbout] = useState(initialDraft.about);
-  const [readyForAuth, setReadyForAuth] = useState(Boolean(initialDraft.readyForAuth));
+  const [readyForAuth, setReadyForAuth] = useState(
+    Boolean(initialDraft.readyForAuth && isOnboardingDraftComplete(initialDraft))
+  );
+  const [authGateError, setAuthGateError] = useState<string | null>(null);
+  const loginOnlyIntentRef = useRef(false);
   const [pendingUpload, setPendingUpload] = useState<PendingUpload>({
     uploaded: Boolean(initialDraft.uploadedFileName),
   });
@@ -520,7 +552,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const [localDrafts, setLocalDrafts] = useState<LiveLocalOutreachDraft[]>([]);
   const [dms, setDms] = useState<LiveDmRecord[]>([]);
   const [installedLocalApps, setInstalledLocalApps] = useState<DetectedLocalAppChannel[]>([]);
+  const [accessibilityEnabled, setAccessibilityEnabled] = useState(false);
   const [accessibilityReady, setAccessibilityReady] = useState(false);
+  const [listenerEnabled, setListenerEnabled] = useState(false);
   const [listenerReady, setListenerReady] = useState(false);
   const [overlayReady, setOverlayReady] = useState(false);
   const [batteryUnrestricted, setBatteryUnrestricted] = useState(false);
@@ -603,7 +637,18 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       uploadedFileExt: file
         ? (file.name.split('.').pop() || 'PDF').toUpperCase()
         : initialDraft.uploadedFileExt ?? null,
-      readyForAuth,
+      readyForAuth: Boolean(
+        readyForAuth &&
+          isOnboardingDraftComplete({
+            goal,
+            selectedNiches,
+            ownNiche,
+            dreamHire,
+            about,
+            uploadedFileName: file?.name ?? initialDraft.uploadedFileName ?? null,
+            uploaded: pendingUpload.uploaded,
+          })
+      ),
     });
   }, [goal, selectedNiches, ownNiche, dreamHire, about, acceptedLegal, pendingUpload, readyForAuth]);
 
@@ -650,15 +695,63 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const hydrateForUser = useCallback(async (firebaseUser: User) => {
     const uid = firebaseUser.uid;
     try {
+      const snapshot = await loadUserNode(uid);
+      const localDraft = readLocalDraft();
+      const memDraft = draftRef.current;
+
+      const remoteOnboarding = snapshot?.onboarding;
+      const hasExistingOnboarding = Boolean(
+        remoteOnboarding &&
+          (Boolean(remoteOnboarding.goal?.trim()) ||
+            (Array.isArray(remoteOnboarding.selectedNiches) &&
+              remoteOnboarding.selectedNiches.length > 0) ||
+            Boolean(remoteOnboarding.ownNiche?.trim()))
+      );
+      const hasCompletedLocalDraft = Boolean(
+        (memDraft.readyForAuth || localDraft.readyForAuth) &&
+          isOnboardingDraftComplete({
+            goal: memDraft.goal || localDraft.goal,
+            selectedNiches: memDraft.selectedNiches.length
+              ? memDraft.selectedNiches
+              : localDraft.selectedNiches,
+            ownNiche: memDraft.ownNiche || localDraft.ownNiche,
+            dreamHire: memDraft.dreamHire || localDraft.dreamHire,
+            about: memDraft.about || localDraft.about,
+            uploadedFileName:
+              memDraft.pendingUpload.file?.name ?? localDraft.uploadedFileName ?? null,
+            uploaded: memDraft.pendingUpload.uploaded,
+          })
+      );
+
+      // NEVER allow creating/entering an account via /login without completing onboarding first!
+      if (!hasExistingOnboarding && !hasCompletedLocalDraft) {
+        const wasLoginOnly = loginOnlyIntentRef.current;
+        loginOnlyIntentRef.current = false;
+        if (wasLoginOnly) {
+          setAuthGateError(
+            'No Abbadon account exists for this login yet. Complete the quick onboarding first to create your account.'
+          );
+          try {
+            await firebaseUser.delete();
+          } catch {
+            // If re-auth needed for delete, signing out still blocks account entry
+          }
+          await signOut(auth).catch(() => {});
+        } else {
+          setReadyForAuth(false);
+        }
+        setOnboarded(false);
+        return;
+      }
+
+      loginOnlyIntentRef.current = false;
+      setAuthGateError(null);
+
       await saveUserProfileMeta(uid, {
         email: firebaseUser.email,
         displayName: firebaseUser.displayName,
         photoURL: firebaseUser.photoURL,
       });
-
-      const snapshot = await loadUserNode(uid);
-      const localDraft = readLocalDraft();
-      const memDraft = draftRef.current;
 
       if (snapshot?.settings) {
         setSettings((prev) => ({
@@ -681,18 +774,14 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         setPaused(snapshot.paused);
       }
 
-      // Prefer local onboarding draft if user just walked through onboarding before signing in
-      const hasLocalOnboarding = Boolean(
-        memDraft.goal.trim() || localDraft.goal.trim()
-      );
       let activeOnboarding: StoredOnboarding;
 
-      if (snapshot?.onboarding && (!hasLocalOnboarding || !memDraft.readyForAuth)) {
-        activeOnboarding = snapshot.onboarding;
+      if (hasExistingOnboarding && remoteOnboarding && (!hasCompletedLocalDraft || !memDraft.readyForAuth)) {
+        activeOnboarding = remoteOnboarding;
         setGoal(activeOnboarding.goal || '');
         setSelectedNiches(activeOnboarding.selectedNiches || []);
         setOwnNiche(activeOnboarding.ownNiche || '');
-        setDreamHire(activeOnboarding.dreamHire || snapshot.dreamHire?.text || '');
+        setDreamHire(activeOnboarding.dreamHire || snapshot?.dreamHire?.text || '');
         setAbout(activeOnboarding.about || '');
         setReadyForAuth(true);
       } else {
@@ -736,13 +825,26 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       }
 
       setCv(buildCvFromData(activeOnboarding, memDraft.pendingUpload.file));
-
       setSettingsError(null);
       setOnboarded(true);
     } catch (err) {
-      // Still allow app entry with local onboarding data even if RTDB rules need console setup
       const memDraft = draftRef.current;
       const localDraft = readLocalDraft();
+      const canFallback = isOnboardingDraftComplete({
+        goal: memDraft.goal || localDraft.goal,
+        selectedNiches: memDraft.selectedNiches.length
+          ? memDraft.selectedNiches
+          : localDraft.selectedNiches,
+        ownNiche: memDraft.ownNiche || localDraft.ownNiche,
+        dreamHire: memDraft.dreamHire || localDraft.dreamHire,
+        about: memDraft.about || localDraft.about,
+        uploadedFileName: localDraft.uploadedFileName ?? null,
+        uploaded: memDraft.pendingUpload.uploaded,
+      });
+      if (!canFallback) {
+        setOnboarded(false);
+        return;
+      }
       setCv(
         buildCvFromData(
           {
@@ -934,27 +1036,93 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     return [...selectedNiches, ...(trimmed ? [trimmed] : [])];
   };
 
-  const signInGoogle = async (): Promise<User> => {
+  const signInGoogle = async (opts?: { loginOnly?: boolean }): Promise<User> => {
+    setAuthGateError(null);
+    loginOnlyIntentRef.current = Boolean(opts?.loginOnly);
     const cred = await signInWithPopup(auth, googleProvider);
-    setReadyForAuth(true);
+    if (opts?.loginOnly) {
+      const snap = await loadUserNode(cred.user.uid).catch(() => null);
+      const hasExisting = Boolean(
+        snap?.onboarding &&
+          (Boolean(snap.onboarding.goal?.trim()) ||
+            (Array.isArray(snap.onboarding.selectedNiches) && snap.onboarding.selectedNiches.length > 0) ||
+            Boolean(snap.onboarding.ownNiche?.trim()))
+      );
+      if (!hasExisting) {
+        try {
+          await cred.user.delete();
+        } catch {
+          // ignore
+        }
+        await signOut(auth).catch(() => {});
+        throw new Error(
+          'No Abbadon account exists for this Google login yet. Complete onboarding first to create your account.'
+        );
+      }
+      setReadyForAuth(true);
+    } else {
+      setReadyForAuth(true);
+    }
     return cred.user;
   };
 
-  const signInEmail = async (email: string, password: string): Promise<User> => {
+  const signInEmail = async (
+    email: string,
+    password: string,
+    opts?: { loginOnly?: boolean }
+  ): Promise<User> => {
+    setAuthGateError(null);
+    loginOnlyIntentRef.current = Boolean(opts?.loginOnly);
     const cred = await signInWithEmailAndPassword(auth, email, password);
+    if (opts?.loginOnly) {
+      const snap = await loadUserNode(cred.user.uid).catch(() => null);
+      const hasExisting = Boolean(
+        snap?.onboarding &&
+          (Boolean(snap.onboarding.goal?.trim()) ||
+            (Array.isArray(snap.onboarding.selectedNiches) && snap.onboarding.selectedNiches.length > 0) ||
+            Boolean(snap.onboarding.ownNiche?.trim()))
+      );
+      if (!hasExisting) {
+        await signOut(auth).catch(() => {});
+        throw new Error(
+          'Complete onboarding first before setting up your account.'
+        );
+      }
+    }
     setReadyForAuth(true);
     return cred.user;
   };
 
   const signUpEmail = async (email: string, password: string): Promise<User> => {
+    setAuthGateError(null);
+    loginOnlyIntentRef.current = false;
+    const localDraft = readLocalDraft();
+    const memDraft = draftRef.current;
+    const completed = isOnboardingDraftComplete({
+      goal: memDraft.goal || localDraft.goal,
+      selectedNiches: memDraft.selectedNiches.length
+        ? memDraft.selectedNiches
+        : localDraft.selectedNiches,
+      ownNiche: memDraft.ownNiche || localDraft.ownNiche,
+      dreamHire: memDraft.dreamHire || localDraft.dreamHire,
+      about: memDraft.about || localDraft.about,
+      uploadedFileName: memDraft.pendingUpload.file?.name ?? localDraft.uploadedFileName ?? null,
+      uploaded: memDraft.pendingUpload.uploaded,
+    });
+    if (!completed) {
+      throw new Error('Finish onboarding before creating an account.');
+    }
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     setReadyForAuth(true);
     return cred.user;
   };
 
   const signOutUser = async (): Promise<void> => {
+    loginOnlyIntentRef.current = false;
+    setAuthGateError(null);
     await signOut(auth);
     setOnboarded(false);
+    setReadyForAuth(false);
     setPaused(false);
     setSettings(DEFAULT_SETTINGS);
     setCheckedTasks(DEFAULT_TASKS.map(() => false));
@@ -990,7 +1158,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         checkDeviceLocked(),
       ]);
       setInstalledLocalApps(detected.channels);
+      setAccessibilityEnabled(detected.accessibilityEnabled);
       setAccessibilityReady(detected.accessibilityRunning);
+      setListenerEnabled(detected.listenerEnabled);
       setListenerReady(detected.listenerRunning);
       setOverlayReady(overlayOk);
       setBatteryUnrestricted(batteryOk);
@@ -1346,6 +1516,19 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   const closePaywall = useCallback(() => setPaywallState({ open: false }), []);
 
   const updateAvailable = Boolean(latestRelease && latestRelease.versionCode > installedVersion.versionCode);
+  const canFinishOnboarding = Boolean(
+    readyForAuth &&
+      isOnboardingDraftComplete({
+        goal,
+        selectedNiches,
+        ownNiche,
+        dreamHire,
+        about,
+        uploadedFileName: pendingUpload.file?.name ?? initialDraft.uploadedFileName ?? null,
+        uploaded: pendingUpload.uploaded,
+      })
+  );
+  const clearAuthGateError = useCallback(() => setAuthGateError(null), []);
 
   const toggleWhatsAppAttended = useCallback(
     async (leadId: string, attended: boolean) => {
@@ -1391,7 +1574,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
   }, [user, refreshDashboardForUid]);
 
   const savePortfolio = useCallback(
-    async (payload: Partial<PortfolioData> & { machAapToken?: string; clearMachAapToken?: boolean }) => {
+    async (payload: Partial<PortfolioData>) => {
       if (!user) throw new Error('Sign in to save portfolio settings.');
       const res = await savePortfolioApi(user.uid, payload, settingsRef.current.agentUrl);
       setPortfolio(res.portfolio);
@@ -1480,6 +1663,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         authLoading,
         onboarded,
         readyForAuth,
+        canFinishOnboarding,
+        authGateError,
+        clearAuthGateError,
         setReadyForAuth,
         goal,
         setGoal,
@@ -1523,7 +1709,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         updateSetting,
         updateLocalAutoSendChannel,
         installedLocalApps,
+        accessibilityEnabled,
         accessibilityReady,
+        listenerEnabled,
         listenerReady,
         overlayReady,
         batteryUnrestricted,

@@ -284,6 +284,8 @@ export interface PromptTemplate {
 }
 
 export interface PortfolioData {
+  ownerName: string;
+  whatsappNumber: string;
   portfolioUrl: string;
   xProfileUrl: string;
   linkedinUrl: string;
@@ -294,7 +296,6 @@ export interface PortfolioData {
   bio: string;
   machAapEndpoint: string;
   machAapProjectSlug: string;
-  machAapHasToken: boolean;
   machAapConfigured: boolean;
   updatedAt?: number;
 }
@@ -749,7 +750,7 @@ export function createEmptyStats(): AgentStats {
 
 export async function savePortfolioApi(
   uid: string,
-  payload: Partial<PortfolioData> & { machAapToken?: string; clearMachAapToken?: boolean },
+  payload: Partial<PortfolioData>,
   customAgentUrl?: string
 ): Promise<{ ok: boolean; portfolio: PortfolioData }> {
   const headers = await authHeaders();

@@ -31,12 +31,12 @@ function AuthGateLoader() {
 }
 
 function RequireAuth({ children }: { children: React.ReactElement }) {
-  const { user, authLoading, onboarded, readyForAuth } = useOutreach();
+  const { user, authLoading, onboarded, canFinishOnboarding } = useOutreach();
   if (authLoading) return <AuthGateLoader />;
   if (!user || !onboarded) {
     return (
       <Navigate
-        to={readyForAuth ? '/onboarding/generating' : '/onboarding/goal'}
+        to={canFinishOnboarding ? '/onboarding/generating' : '/onboarding/goal'}
         replace
       />
     );
@@ -45,12 +45,12 @@ function RequireAuth({ children }: { children: React.ReactElement }) {
 }
 
 function OnboardingEntryRedirect() {
-  const { user, authLoading, onboarded, readyForAuth } = useOutreach();
+  const { user, authLoading, onboarded, canFinishOnboarding } = useOutreach();
   if (authLoading) return <AuthGateLoader />;
   if (user && onboarded) return <Navigate to="/" replace />;
   return (
     <Navigate
-      to={readyForAuth ? '/onboarding/generating' : '/onboarding/goal'}
+      to={canFinishOnboarding ? '/onboarding/generating' : '/onboarding/goal'}
       replace
     />
   );

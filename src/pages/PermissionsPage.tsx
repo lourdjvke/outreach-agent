@@ -181,7 +181,9 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
     resolvedTheme,
     settings,
     installedLocalApps,
+    accessibilityEnabled,
     accessibilityReady,
+    listenerEnabled,
     listenerReady,
     overlayReady,
     batteryUnrestricted,
@@ -224,11 +226,11 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
   const readyStates: Record<ConnectorId, boolean> = useMemo(
     () => ({
       gmail: gmailOn && gmailValid,
-      whatsapp: waOn,
-      whatsapp_business: w4bOn,
-      telegram: tgOn,
+      whatsapp: isApk && isInstalled('whatsapp') && waOn && accessibilityReady,
+      whatsapp_business: isApk && isInstalled('whatsapp_business') && w4bOn && accessibilityReady,
+      telegram: isApk && isInstalled('telegram') && tgOn && accessibilityReady,
     }),
-    [gmailOn, gmailValid, waOn, w4bOn, tgOn]
+    [gmailOn, gmailValid, waOn, w4bOn, tgOn, isApk, accessibilityReady, installedLocalApps]
   );
 
   const onStates: Record<ConnectorId, boolean> = useMemo(
@@ -443,7 +445,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
       buzz('detent');
       if (id === 'gmail') navigate('/email');
       else if (id === 'whatsapp' || id === 'whatsapp_business') navigate('/whatsapp');
-      else navigate('/dms');
+      else navigate('/portfolio');
       return;
     }
     void handleToggle(id);
@@ -509,29 +511,47 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
     {
       id: 'whatsapp',
       name: 'WhatsApp',
-      desc: isInstalled('whatsapp')
-        ? waOn
+      desc: !isApk
+        ? 'Requires Abbadon Android APK for auto-send'
+        : !isInstalled('whatsapp')
+        ? 'Not installed on this device'
+        : waOn
+        ? accessibilityReady
           ? 'Auto-send active · tap row to open leads'
-          : 'Message your personal contacts'
-        : 'Not installed on this device',
+          : accessibilityEnabled
+          ? 'Accessibility sleeping — re-toggle below to activate'
+          : 'Turn on Accessibility below to auto-send'
+        : 'Message your personal contacts',
     },
     {
       id: 'whatsapp_business',
       name: 'WhatsApp Business',
-      desc: isInstalled('whatsapp_business')
-        ? w4bOn
+      desc: !isApk
+        ? 'Requires Abbadon Android APK for auto-send'
+        : !isInstalled('whatsapp_business')
+        ? 'Not installed on this device'
+        : w4bOn
+        ? accessibilityReady
           ? 'Auto-send active · tap row to open leads'
-          : 'Message customers & recruiters'
-        : 'Not installed on this device',
+          : accessibilityEnabled
+          ? 'Accessibility sleeping — re-toggle below to activate'
+          : 'Turn on Accessibility below to auto-send'
+        : 'Message customers & recruiters',
     },
     {
       id: 'telegram',
       name: 'Telegram',
-      desc: isInstalled('telegram')
-        ? tgOn
-          ? 'Auto-send active · tap row to open DMs'
-          : 'Send and receive Telegram messages'
-        : 'Not installed on this device',
+      desc: !isApk
+        ? 'Requires Abbadon Android APK for auto-send'
+        : !isInstalled('telegram')
+        ? 'Not installed on this device'
+        : tgOn
+        ? accessibilityReady
+          ? 'Auto-send active · tap row to open'
+          : accessibilityEnabled
+          ? 'Accessibility sleeping — re-toggle below to activate'
+          : 'Turn on Accessibility below to auto-send'
+        : 'Send and receive Telegram messages',
     },
   ];
 
@@ -686,6 +706,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                         )}
                         {!user?.email && (
                           <div className="perm-input-shell" style={{ marginBottom: 12 }}>
+                            <Icon name="mail" size={18} className="perm-key" />
                             <input
                               id="permGmailAddr"
                               type="email"
@@ -779,7 +800,11 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
               {
                 key: 'a11y',
                 name: 'Accessibility service',
-                desc: accessibilityReady ? 'Active · can tap Send & return' : 'Required to tap Send & return automatically',
+                desc: accessibilityReady
+                  ? 'Running · verified live to tap Send & return'
+                  : accessibilityEnabled
+                  ? 'Enabled in Settings, but currently unbound — toggle off & back on'
+                  : 'Off · required to tap Send & return automatically',
                 on: accessibilityReady,
                 action: () => void openDeviceAccessibilitySettings(),
               },
@@ -800,7 +825,11 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
               {
                 key: 'listener',
                 name: 'Notification access',
-                desc: listenerReady ? 'Active · tracks replies & dedupes' : 'Optional · tracks replies & avoids duplicates',
+                desc: listenerReady
+                  ? 'Running · tracks replies & dedupes live'
+                  : listenerEnabled
+                  ? 'Allowed, waiting for Android notification bind — re-toggle if stuck'
+                  : 'Off · tracks replies silently without opening apps',
                 on: listenerReady,
                 action: () => void openDeviceListenerSettings(),
               },

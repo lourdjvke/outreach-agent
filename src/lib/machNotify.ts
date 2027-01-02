@@ -110,7 +110,15 @@ interface MachBridgeWindow extends Window {
       }>;
     };
     localApps?: {
-      checkPermission?: () => Promise<{ ok?: boolean; granted?: boolean; listenerEnabled?: boolean; listenerRunning?: boolean }>;
+      checkPermission?: () => Promise<{
+        ok?: boolean;
+        granted?: boolean;
+        listenerEnabled?: boolean;
+        listenerRunning?: boolean;
+        notificationListenerEnabled?: boolean;
+        notificationListenerRunning?: boolean;
+        accessibilityRunning?: boolean;
+      }>;
       requestPermission?: () => Promise<unknown>;
       openListenerSettings?: () => Promise<unknown>;
       openAccessibilitySettings?: () => Promise<unknown>;
@@ -223,15 +231,15 @@ export async function checkAccessibilityReady(): Promise<{ enabled: boolean; run
     const chk = await w.Mach?.accessibility?.checkPermission?.();
     if (chk && typeof chk === 'object') {
       return {
-        enabled: Boolean(chk.enabled ?? chk.granted),
-        running: Boolean(chk.running ?? chk.enabled ?? chk.granted),
+        enabled: Boolean(chk.enabled),
+        running: Boolean(chk.running),
       };
     }
     const [en, run] = await Promise.all([
       w.Mach?.accessibility?.isEnabled?.().catch(() => false),
       w.Mach?.accessibility?.isRunning?.().catch(() => false),
     ]);
-    return { enabled: Boolean(en), running: Boolean(run || en) };
+    return { enabled: Boolean(en), running: Boolean(run) };
   } catch {
     return { enabled: false, running: false };
   }
@@ -257,15 +265,24 @@ export async function checkNotificationListenerReady(): Promise<{ enabled: boole
   try {
     const lp = await w.Mach?.localApps?.checkPermission?.();
     if (lp && typeof lp === 'object') {
-      const enabled = Boolean(lp.listenerEnabled ?? lp.granted ?? lp.listenerRunning);
-      const running = Boolean(lp.listenerRunning ?? lp.granted ?? lp.listenerEnabled);
+      const enabled = Boolean(
+        lp.notificationListenerEnabled ?? lp.listenerEnabled ?? lp.granted
+      );
+      const running = Boolean(
+        lp.notificationListenerRunning ?? lp.listenerRunning
+      );
       if (enabled || running) return { enabled, running };
     }
-    const np = await w.Mach?.notifications?.checkPermission?.() as { listenerEnabled?: boolean; listenerRunning?: boolean } | undefined;
+    const np = await w.Mach?.notifications?.checkPermission?.() as {
+      listenerEnabled?: boolean;
+      listenerRunning?: boolean;
+      notificationListenerEnabled?: boolean;
+      notificationListenerRunning?: boolean;
+    } | undefined;
     if (np && typeof np === 'object') {
       return {
-        enabled: Boolean(np.listenerEnabled ?? np.listenerRunning),
-        running: Boolean(np.listenerRunning ?? np.listenerEnabled),
+        enabled: Boolean(np.notificationListenerEnabled ?? np.listenerEnabled),
+        running: Boolean(np.notificationListenerRunning ?? np.listenerRunning),
       };
     }
   } catch {
@@ -293,15 +310,25 @@ export async function openDeviceListenerSettings(): Promise<void> {
 
 export async function detectInstalledOutreachApps(): Promise<{
   channels: DetectedLocalAppChannel[];
+  accessibilityEnabled: boolean;
   accessibilityRunning: boolean;
+  listenerEnabled: boolean;
   listenerRunning: boolean;
 }> {
   if (!isMachApkRuntime()) {
-    return { channels: [], accessibilityRunning: false, listenerRunning: false };
+    return {
+      channels: [],
+      accessibilityEnabled: false,
+      accessibilityRunning: false,
+      listenerEnabled: false,
+      listenerRunning: false,
+    };
   }
   const w = window as MachBridgeWindow;
   const map = new Map<string, DetectedLocalAppChannel>();
+  let a11yEnabled = false;
   let a11yRunning = false;
+  let listenerEnabled = false;
   let listenerRunning = false;
 
   try {
@@ -312,7 +339,8 @@ export async function detectInstalledOutreachApps(): Promise<{
       ? listRes.channels
       : [];
     if (listRes && !Array.isArray(listRes)) {
-      a11yRunning = Boolean(listRes.accessibilityRunning || listRes.accessibilityEnabled);
+      a11yEnabled = Boolean(listRes.accessibilityEnabled);
+      a11yRunning = Boolean(listRes.accessibilityRunning);
       listenerRunning = Boolean(listRes.notificationListenerRunning);
     }
     for (const item of rawList) {
@@ -339,7 +367,9 @@ export async function detectInstalledOutreachApps(): Promise<{
   try {
     const waStatus = await w.Mach?.whatsapp?.getStatus?.();
     if (waStatus) {
-      if (waStatus.accessibilityRunning) a11yRunning = true;
+      if (typeof waStatus.accessibilityRunning === 'boolean') {
+        a11yRunning = a11yRunning || waStatus.accessibilityRunning;
+      }
       const personalOk = Boolean(waStatus.personalInstalled ?? waStatus.whatsappInstalled);
       const businessOk = Boolean(waStatus.businessInstalled ?? waStatus.whatsappBusinessInstalled);
       if (personalOk && !map.get('whatsapp')?.installed) {
@@ -367,13 +397,15 @@ export async function detectInstalledOutreachApps(): Promise<{
 
   try {
     const [a11y, lp] = await Promise.all([
-      !a11yRunning ? checkAccessibilityReady() : Promise.resolve({ enabled: true, running: true }),
-      !listenerRunning ? checkNotificationListenerReady() : Promise.resolve({ enabled: true, running: true }),
+      checkAccessibilityReady(),
+      checkNotificationListenerReady(),
     ]);
-    if (a11y.running || a11y.enabled) a11yRunning = true;
-    if (lp.running || lp.enabled) listenerRunning = true;
+    a11yEnabled = a11y.enabled || a11yEnabled;
+    a11yRunning = a11y.running;
+    listenerEnabled = lp.enabled;
+    listenerRunning = lp.running;
   } catch {
-    // Ignore
+    // Keep honest verified defaults
   }
 
   const ordered: DetectedLocalAppChannel[] = [];
@@ -381,7 +413,13 @@ export async function detectInstalledOutreachApps(): Promise<{
     const found = map.get(meta.id);
     if (found) ordered.push(found);
   }
-  return { channels: ordered, accessibilityRunning: a11yRunning, listenerRunning };
+  return {
+    channels: ordered,
+    accessibilityEnabled: a11yEnabled,
+    accessibilityRunning: Boolean(a11yEnabled && a11yRunning),
+    listenerEnabled,
+    listenerRunning: Boolean(listenerEnabled && listenerRunning),
+  };
 }
 
 export async function syncNativeAutoSendConfig(opts: {
@@ -433,7 +471,7 @@ export async function pollLocalOutreachQueueNow(): Promise<void> {
 }
 
 export function getInstalledAppVersionInfo(): { versionName: string; versionCode: number } {
-  const fallback = { versionName: '1.0.12', versionCode: 14 };
+  const fallback = { versionName: '1.0.14', versionCode: 17 };
   try {
     const win = window as MachBridgeWindow & {
       __MACH_APP_VERSION__?: { versionName?: string; versionCode?: number };
@@ -959,15 +997,16 @@ export async function checkOverlayPermission(): Promise<boolean> {
   const w = window as MachBridgeWindow;
   try {
     if (typeof w.Mach?.overlay?.checkPermission === 'function') {
-      const res = await w.Mach.overlay.checkPermission();
-      return Boolean(res);
+      const res = await w.Mach.overlay.checkPermission() as boolean | { granted?: boolean };
+      if (typeof res === 'boolean') return res;
+      if (res && typeof res === 'object' && 'granted' in res) return Boolean(res.granted);
     }
     if (typeof w.Mach?.permissions?.check === 'function') {
       const res = await w.Mach.permissions.check('SYSTEM_ALERT_WINDOW');
-      return Boolean(res === true || (typeof res === 'object' && res?.granted));
+      return Boolean(res === true || (typeof res === 'object' && res !== null && res?.granted));
     }
   } catch {
-    // fallback
+    // Ignore permission lookup errors
   }
   return false;
 }
@@ -984,7 +1023,7 @@ export async function requestOverlayPermission(): Promise<void> {
       await w.Mach.permissions.request('SYSTEM_ALERT_WINDOW');
     }
   } catch {
-    // fallback
+    // Ignore
   }
 }
 
@@ -993,11 +1032,16 @@ export async function checkBatteryUnrestricted(): Promise<boolean> {
   const w = window as MachBridgeWindow;
   try {
     if (typeof w.Mach?.background?.isIgnoringBatteryOptimizations === 'function') {
-      const res = await w.Mach.background.isIgnoringBatteryOptimizations();
-      return Boolean(res);
+      const res = await w.Mach.background.isIgnoringBatteryOptimizations() as
+        | boolean
+        | { ignoring?: boolean; ignoringBatteryOptimizations?: boolean; granted?: boolean };
+      if (typeof res === 'boolean') return res;
+      if (res && typeof res === 'object') {
+        return Boolean(res.ignoring ?? res.ignoringBatteryOptimizations ?? res.granted);
+      }
     }
   } catch {
-    // fallback
+    // Ignore
   }
   return false;
 }
@@ -1010,7 +1054,7 @@ export async function requestBatteryUnrestricted(): Promise<void> {
       await w.Mach.background.ensureUnrestricted();
     }
   } catch {
-    // fallback
+    // Ignore
   }
 }
 
@@ -1019,11 +1063,16 @@ export async function checkDeviceLocked(): Promise<boolean> {
   const w = window as MachBridgeWindow;
   try {
     if (typeof w.Mach?.background?.isDeviceLocked === 'function') {
-      const res = await w.Mach.background.isDeviceLocked();
-      return Boolean(res);
+      const res = await w.Mach.background.isDeviceLocked() as
+        | boolean
+        | { locked?: boolean; isDeviceLocked?: boolean };
+      if (typeof res === 'boolean') return res;
+      if (res && typeof res === 'object') {
+        return Boolean(res.locked ?? res.isDeviceLocked);
+      }
     }
   } catch {
-    // fallback
+    // Ignore
   }
   return false;
 }

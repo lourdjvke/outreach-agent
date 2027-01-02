@@ -65,6 +65,7 @@ interface MachBridgeWindow extends Window {
       requestPermission?: () => Promise<{ granted?: boolean; permission?: string } | boolean>;
       openSettings?: () => Promise<unknown> | void;
       show?: (msg: Record<string, unknown>) => Promise<unknown> | void;
+      onCaptured?: (fn: (ev: Record<string, unknown>) => void) => () => void;
     };
     background?: {
       ensureUnrestricted?: () => Promise<unknown>;
@@ -81,6 +82,7 @@ interface MachBridgeWindow extends Window {
     permissions?: {
       check?: (perm: string) => Promise<{ granted?: boolean } | boolean | string>;
       request?: (perm: string) => Promise<unknown>;
+      openSettings?: (id: string) => Promise<{ ok?: boolean; id?: string; error?: string }>;
     };
     notify?: {
       configure?: (opts: Record<string, unknown>) => void;
@@ -108,6 +110,7 @@ interface MachBridgeWindow extends Window {
         assistClickedSend?: boolean;
         error?: string;
       }>;
+      onIncoming?: (fn: (ev: Record<string, unknown>) => void) => () => void;
     };
     localApps?: {
       checkPermission?: () => Promise<{
@@ -140,6 +143,7 @@ interface MachBridgeWindow extends Window {
         error?: string;
       }>;
       pollNow?: () => Promise<unknown>;
+      onIncoming?: (fn: (ev: Record<string, unknown>) => void) => () => void;
     };
     accessibility?: {
       isEnabled?: () => Promise<boolean>;
@@ -245,10 +249,24 @@ export async function checkAccessibilityReady(): Promise<{ enabled: boolean; run
   }
 }
 
+export async function openAppDetailsSettings(): Promise<void> {
+  if (!isMachApkRuntime()) return;
+  const w = window as MachBridgeWindow;
+  try {
+    await w.Mach?.permissions?.openSettings?.('appDetails');
+  } catch {
+    // Ignore if unavailable
+  }
+}
+
 export async function openDeviceAccessibilitySettings(): Promise<void> {
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
   try {
+    if (w.Mach?.permissions?.openSettings) {
+      const res = await w.Mach.permissions.openSettings('accessibilityControl');
+      if (res?.ok) return;
+    }
     if (w.Mach?.accessibility?.openSettings) {
       await w.Mach.accessibility.openSettings();
       return;
@@ -295,6 +313,10 @@ export async function openDeviceListenerSettings(): Promise<void> {
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
   try {
+    if (w.Mach?.permissions?.openSettings) {
+      const res = await w.Mach.permissions.openSettings('notificationListener');
+      if (res?.ok) return;
+    }
     if (w.Mach?.localApps?.openListenerSettings) {
       await w.Mach.localApps.openListenerSettings();
       return;
@@ -471,7 +493,7 @@ export async function pollLocalOutreachQueueNow(): Promise<void> {
 }
 
 export function getInstalledAppVersionInfo(): { versionName: string; versionCode: number } {
-  const fallback = { versionName: '1.0.14', versionCode: 17 };
+  const fallback = { versionName: '1.0.15', versionCode: 18 };
   try {
     const win = window as MachBridgeWindow & {
       __MACH_APP_VERSION__?: { versionName?: string; versionCode?: number };
@@ -610,9 +632,63 @@ export async function dispatchNativeWhatsApp(opts: {
   return { ok: false, error: 'bridge_unavailable' };
 }
 
+export interface IncomingReplySignal {
+  channel: string;
+  packageName?: string;
+  sender?: string;
+  email?: string;
+  phone?: string;
+  subject?: string;
+  text?: string;
+  notificationKey?: string;
+  ts: number;
+}
+
+export function subscribeIncomingReplies(
+  onSignal: (signal: IncomingReplySignal) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const emit = (channelFallback: string, raw: unknown) => {
+    const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    if (d.isOngoing === true || d.isClearable === false) return;
+    const pkg = String(d.packageName || d.package || '').trim();
+    if (pkg === 'cloud.getmach.outreachagent') return;
+    const channel = normalizeChannelId(String(d.channel || channelFallback), pkg) || channelFallback;
+    const sender = String(d.sender || d.title || d.conversationTitle || d.from || '').trim();
+    const text = String(d.text || d.message || d.body || '').trim();
+    if (!sender && !text) return;
+    const emailMatch = sender.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i) || text.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i);
+    const rawDigits = sender.replace(/[^0-9]/g, '');
+    onSignal({
+      channel,
+      packageName: pkg || undefined,
+      sender,
+      email: emailMatch ? emailMatch[0].toLowerCase() : undefined,
+      phone: rawDigits.length >= 7 ? rawDigits : undefined,
+      subject: String(d.subject || d.title || '').trim() || undefined,
+      text: text.slice(0, 400),
+      notificationKey: String(d.key || d.notificationKey || d.id || '').trim() || undefined,
+      ts: Number(d.postTime || d.ts) || Date.now(),
+    });
+  };
+  const onNotif = (e: Event) => emit('notification', (e as CustomEvent)?.detail);
+  const onWa = (e: Event) => emit('whatsapp', (e as CustomEvent)?.detail);
+  const onLocal = (e: Event) => emit('local_app', (e as CustomEvent)?.detail);
+  window.addEventListener('mach-notification-posted', onNotif);
+  window.addEventListener('mach-whatsapp-incoming', onWa);
+  window.addEventListener('mach-local-app-incoming', onLocal);
+  return () => {
+    window.removeEventListener('mach-notification-posted', onNotif);
+    window.removeEventListener('mach-whatsapp-incoming', onWa);
+    window.removeEventListener('mach-local-app-incoming', onLocal);
+  };
+}
+
 export async function dispatchNativeLocalApp(opts: {
   channel: string;
   packageName?: string;
+  actionType?: string;
+  targetMode?: 'link' | 'number' | string;
   to?: string;
   sender?: string;
   uri?: string;
@@ -620,16 +696,33 @@ export async function dispatchNativeLocalApp(opts: {
   text: string;
   preferReply?: boolean;
   assistAutoSend?: boolean;
+  allowManualOpenWithoutA11y?: boolean;
+  skipIfExistingChat?: boolean;
   returnToApp?: boolean;
-}): Promise<{ ok: boolean; error?: string; assistClickedSend?: boolean }> {
+}): Promise<{
+  ok: boolean;
+  error?: string;
+  status?: string;
+  channel?: string;
+  packageName?: string;
+  assistClickedSend?: boolean;
+  notOnWhatsapp?: boolean;
+  badLead?: boolean;
+  alreadyContacted?: boolean;
+  needsAccessibility?: boolean;
+  hasOverlay?: boolean;
+  ignoringBattery?: boolean;
+}> {
   if (!isMachApkRuntime()) return { ok: false, error: 'not_mach_apk' };
   const w = window as MachBridgeWindow;
   try {
     if (w.Mach?.localApps?.send) {
-      const res = await w.Mach.localApps.send({
+      const res = (await w.Mach.localApps.send({
         app: opts.channel,
         channel: opts.channel,
         packageName: opts.packageName || undefined,
+        actionType: opts.actionType || undefined,
+        targetMode: opts.targetMode || undefined,
         strictPackage: Boolean(opts.packageName),
         to: opts.to || '',
         sender: opts.sender || opts.to || '',
@@ -639,12 +732,23 @@ export async function dispatchNativeLocalApp(opts: {
         preferReply: opts.preferReply ?? true,
         mode: opts.assistAutoSend ? 'assist' : 'auto',
         assistAutoSend: Boolean(opts.assistAutoSend),
+        allowManualOpenWithoutA11y: opts.allowManualOpenWithoutA11y ?? !opts.assistAutoSend,
+        skipIfExistingChat: opts.skipIfExistingChat ?? false,
         returnToApp: opts.returnToApp ?? true,
-      });
+      })) as Record<string, unknown>;
       return {
         ok: Boolean(res?.ok),
-        error: res?.error,
+        error: typeof res?.error === 'string' ? res.error : undefined,
+        status: typeof res?.status === 'string' ? res.status : undefined,
+        channel: typeof res?.channel === 'string' ? res.channel : undefined,
+        packageName: typeof res?.packageName === 'string' ? res.packageName : undefined,
         assistClickedSend: Boolean(res?.assistClickedSend),
+        notOnWhatsapp: Boolean(res?.notOnWhatsapp),
+        badLead: Boolean(res?.badLead),
+        alreadyContacted: Boolean(res?.alreadyContacted),
+        needsAccessibility: Boolean(res?.needsAccessibility),
+        hasOverlay: typeof res?.hasOverlay === 'boolean' ? res.hasOverlay : undefined,
+        ignoringBattery: typeof res?.ignoringBattery === 'boolean' ? res.ignoringBattery : undefined,
       };
     }
   } catch (err) {
@@ -1015,6 +1119,10 @@ export async function requestOverlayPermission(): Promise<void> {
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
   try {
+    if (typeof w.Mach?.permissions?.openSettings === 'function') {
+      const r = await w.Mach.permissions.openSettings('overlay');
+      if (r?.ok) return;
+    }
     if (typeof w.Mach?.overlay?.requestPermission === 'function') {
       await w.Mach.overlay.requestPermission();
       return;
@@ -1050,6 +1158,10 @@ export async function requestBatteryUnrestricted(): Promise<void> {
   if (!isMachApkRuntime()) return;
   const w = window as MachBridgeWindow;
   try {
+    if (typeof w.Mach?.permissions?.openSettings === 'function') {
+      const r = await w.Mach.permissions.openSettings('batteryUnrestricted');
+      if (r?.ok) return;
+    }
     if (typeof w.Mach?.background?.ensureUnrestricted === 'function') {
       await w.Mach.background.ensureUnrestricted();
     }

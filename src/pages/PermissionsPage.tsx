@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
-import { isMachApkRuntime, openBackgroundPopupSettings, openDeviceAccessibilitySettings, openDeviceListenerSettings, openFullScreenIntentSettings } from '../lib/machNotify';
+import { isMachApkRuntime, openAppDetailsSettings, openDeviceAccessibilitySettings, openDeviceListenerSettings } from '../lib/machNotify';
 import { buzz, prefersReducedMotion } from '../utils/geometry';
 
 type ConnectorId = 'gmail' | 'whatsapp' | 'whatsapp_business' | 'telegram';
@@ -863,6 +863,22 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                     <span className="perm-thumb-simple" />
                   </button>
                 </div>
+                {item.key === 'a11y' && !item.on && (
+                  <div className="perm-restricted-row">
+                    <span>Android 13+ blocked toggle?</span>
+                    <button
+                      type="button"
+                      className="perm-restricted-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        buzz('detent');
+                        void openAppDetailsSettings();
+                      }}
+                    >
+                      Open App Info
+                    </button>
+                  </div>
+                )}
               </article>
             ))}
           </div>

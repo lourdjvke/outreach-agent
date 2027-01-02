@@ -15,6 +15,7 @@ import { OnboardingGoalPage } from './pages/OnboardingGoalPage';
 import { OnboardingNichePage } from './pages/OnboardingNichePage';
 import { PermissionsPage } from './pages/PermissionsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { TestConnectorsPage } from './pages/TestConnectorsPage';
 import { TodayPage } from './pages/TodayPage';
 import { WhatsAppPage } from './pages/WhatsAppPage';
 import { polyClip } from './utils/geometry';
@@ -66,6 +67,7 @@ export default function App() {
             <Route path="/privacy" element={<LegalPage kind="privacy" />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/permissions" element={<PermissionsPage mode="standalone" />} />
+            <Route path="/test-connectors" element={<RequireAuth><TestConnectorsPage /></RequireAuth>} />
             <Route path="/onboarding/permissions" element={<PermissionsPage mode="onboarding" />} />
             <Route path="/onboarding" element={<OnboardingLayout />}>
               <Route index element={<OnboardingEntryRedirect />} />

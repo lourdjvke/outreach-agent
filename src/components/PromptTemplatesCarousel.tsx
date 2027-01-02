@@ -1,23 +1,41 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useOutreach } from '../context/OutreachContext';
-import { getGuideUrl, type PromptTemplate, type PromptTemplateColor, type PromptTemplateIcon, type PromptTemplateMode } from '../lib/workerApi';
+import {
+  getGuideUrl,
+  type PromptTemplate,
+  type PromptTemplateColor,
+  type PromptTemplateIcon,
+  type PromptTemplateMode,
+} from '../lib/workerApi';
 import { buzz } from '../utils/geometry';
 import { FloatingInput, FloatingTextarea } from './FloatingInput';
 import { Icon } from './Icon';
 
-const COLOR_OPTIONS: Array<{ id: PromptTemplateColor; hex: string; label: string }> = [
-  { id: 'violet', hex: '#4b39e8', label: 'Violet' },
-  { id: 'coral', hex: '#e85a39', label: 'Coral' },
-  { id: 'green', hex: '#16a34a', label: 'Green' },
-  { id: 'blue', hex: '#2563eb', label: 'Blue' },
-  { id: 'amber', hex: '#d97706', label: 'Amber' },
+const COLOR_OPTIONS: Array<{
+  id: PromptTemplateColor;
+  hex: string;
+  label: string;
+  pastelClass: string;
+}> = [
+  { id: 'violet', hex: '#4b39e8', label: 'Lavender', pastelClass: 'is-pastel-lavender' },
+  { id: 'blue', hex: '#2563eb', label: 'Sky Blue', pastelClass: 'is-pastel-sky' },
+  { id: 'coral', hex: '#e85a39', label: 'Peach', pastelClass: 'is-pastel-peach' },
+  { id: 'green', hex: '#16a34a', label: 'Mint', pastelClass: 'is-pastel-mint' },
+  { id: 'amber', hex: '#d97706', label: 'Blush Cream', pastelClass: 'is-pastel-blush' },
 ];
 
 const ICON_OPTIONS: PromptTemplateIcon[] = ['briefcase', 'target', 'radar', 'code', 'sparkles', 'compass'];
 
-function colorHex(id: string): string {
-  return COLOR_OPTIONS.find((c) => c.id === id)?.hex || '#4b39e8';
+const WIZARD_STEPS = [
+  { id: 1, short: 'Mode' },
+  { id: 2, short: 'Target' },
+  { id: 3, short: 'Guide' },
+  { id: 4, short: 'Style' },
+] as const;
+
+function colorMeta(id: string) {
+  return COLOR_OPTIONS.find((c) => c.id === id) || COLOR_OPTIONS[0];
 }
 
 export function PromptTemplatesCarousel() {
@@ -38,9 +56,10 @@ export function PromptTemplatesCarousel() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [title, setTitle] = useState('');
   const [mode, setMode] = useState<PromptTemplateMode>('job_hunt');
-  const [color, setColor] = useState<PromptTemplateColor>('violet');
+  const [color, setColor] = useState<PromptTemplateColor>('blue');
   const [icon, setIcon] = useState<PromptTemplateIcon>('briefcase');
   const [description, setDescription] = useState('');
   const [targetRolesOrIcp, setTargetRolesOrIcp] = useState('');
@@ -48,7 +67,6 @@ export function PromptTemplatesCarousel() {
 
   const maxAllowed = plan?.limits?.promptTemplates ?? 1;
 
-  // Watch TactileGlass .gl-sheet visibility so tapping scrim or swiping down unmounts React portal cleanly
   useEffect(() => {
     if (!portalEl) return;
     const sheetEl = portalEl.closest('.gl-sheet') as HTMLElement | null;
@@ -82,6 +100,10 @@ export function PromptTemplatesCarousel() {
     }, 35);
   }, []);
 
+  useEffect(() => {
+    if (portalEl) fitSheet();
+  }, [step, mode, portalEl, fitSheet]);
+
   const openTactileSheet = (sourceEl: HTMLElement) => {
     try {
       if (window.TactileGlass?.sheet?.open) {
@@ -103,7 +125,7 @@ export function PromptTemplatesCarousel() {
         return;
       }
     } catch {
-      // Fall through if TactileGlass failed
+      // Fall through if TactileGlass unavailable
     }
   };
 
@@ -116,10 +138,12 @@ export function PromptTemplatesCarousel() {
       });
       return;
     }
+    const pastelCycle: PromptTemplateColor[] = ['blue', 'coral', 'green', 'violet', 'amber'];
     setEditingId(null);
+    setStep(1);
     setTitle('');
     setMode('job_hunt');
-    setColor('violet');
+    setColor(pastelCycle[promptTemplates.length % pastelCycle.length] || 'blue');
     setIcon('briefcase');
     setDescription('');
     setTargetRolesOrIcp('');
@@ -131,6 +155,7 @@ export function PromptTemplatesCarousel() {
   const openEdit = (tpl: PromptTemplate, sourceEl: HTMLElement) => {
     buzz('swooshUp');
     setEditingId(tpl.id);
+    setStep(1);
     setTitle(tpl.title);
     setMode(tpl.mode);
     setColor(tpl.color);
@@ -155,10 +180,33 @@ export function PromptTemplatesCarousel() {
     window.setTimeout(() => setCopiedId(null), 1800);
   };
 
+  const handleNextStep = () => {
+    if (step === 1 && !title.trim()) {
+      setError('Give this prompt guide a clear name first.');
+      buzz('detent');
+      fitSheet();
+      return;
+    }
+    setError(null);
+    buzz('detent');
+    setStep((prev) => (prev < 4 ? ((prev + 1) as 1 | 2 | 3 | 4) : 4));
+  };
+
+  const handlePrevStep = () => {
+    setError(null);
+    buzz('detent');
+    setStep((prev) => (prev > 1 ? ((prev - 1) as 1 | 2 | 3 | 4) : 1));
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step < 4) {
+      handleNextStep();
+      return;
+    }
     const cleanTitle = title.trim();
     if (!cleanTitle) {
+      setStep(1);
       setError('Give this prompt template a title.');
       fitSheet();
       return;
@@ -180,12 +228,8 @@ export function PromptTemplatesCarousel() {
         await updatePromptTemplate(editingId, payload);
       } else {
         const res = await createPromptTemplate(payload);
-        if (res.paywall) {
-          closeSheet();
-          return;
-        }
         if (!res.ok) {
-          setError(res.error || 'Could not save template.');
+          setError(res.error || 'Could not create prompt guide.');
           fitSheet();
           return;
         }
@@ -193,7 +237,7 @@ export function PromptTemplatesCarousel() {
       buzz('toggleOn');
       closeSheet();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save template.');
+      setError(err instanceof Error ? err.message : 'Save failed.');
       fitSheet();
     } finally {
       setSaving(false);
@@ -205,22 +249,24 @@ export function PromptTemplatesCarousel() {
     setSaving(true);
     try {
       await deletePromptTemplate(editingId);
-      buzz('detent');
+      buzz('swooshDown');
       closeSheet();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete template.');
+      setError(err instanceof Error ? err.message : 'Could not delete.');
       fitSheet();
     } finally {
       setSaving(false);
     }
   };
 
+  const activeColor = colorMeta(color);
+
   const sheetBody = (
-    <div className="sheet pt-tactile-body">
+    <div className="pt-tactile-body">
       <div className="pt-sheet-head">
         <div>
-          <h2>{editingId ? 'Edit template' : 'New prompt template'}</h2>
-          <p>Replaces the universal guide with a focused URL for your AI.</p>
+          <h2>{editingId ? 'Edit prompt guide' : 'New prompt guide'}</h2>
+          <p>Step {step} of 4 · {WIZARD_STEPS[step - 1].short}</p>
         </div>
         <button
           type="button"
@@ -231,135 +277,199 @@ export function PromptTemplatesCarousel() {
             closeSheet();
           }}
         >
-          <Icon name="close" size={17} />
+          <Icon name="close" size={18} />
         </button>
       </div>
 
-      <form className="pt-form" onSubmit={(e) => void handleSave(e)}>
-        <div className="pt-mode-row" role="radiogroup" aria-label="Mode">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === 'job_hunt'}
-            className={`pt-mode-btn ${mode === 'job_hunt' ? 'is-on' : ''}`}
-            onClick={() => {
-              setMode('job_hunt');
-              if (icon === 'target' || icon === 'radar') setIcon('briefcase');
-              buzz('detent');
-              fitSheet();
-            }}
-          >
-            <Icon name="briefcase" size={15} />
-            <span>Job Hunt</span>
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === 'gtme'}
-            className={`pt-mode-btn ${mode === 'gtme' ? 'is-on' : ''}`}
-            onClick={() => {
-              setMode('gtme');
-              if (icon === 'briefcase') setIcon('target');
-              buzz('detent');
-              fitSheet();
-            }}
-          >
-            <Icon name="target" size={15} />
-            <span>GTME</span>
-          </button>
-        </div>
+      <nav className="pt-wizard-crumbs" aria-label="Guide setup steps">
+        {WIZARD_STEPS.map((s) => {
+          const isCurrent = step === s.id;
+          const isDone = step > s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className={`pt-wizard-crumb ${isCurrent ? 'is-current' : ''} ${isDone ? 'is-done' : ''}`}
+              onClick={() => {
+                if (s.id > 1 && !title.trim()) {
+                  setError('Add a title before jumping ahead.');
+                  setStep(1);
+                  return;
+                }
+                setError(null);
+                buzz('detent');
+                setStep(s.id);
+              }}
+            >
+              <span className="pt-wizard-num">{isDone ? '✓' : s.id}</span>
+              <span>{s.short}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-        {mode === 'gtme' && (
-          <p className="pt-hint">
-            Attaches the full GTM engineering skill manual, fmcrawl setup instructions, and strict lead-logging rules.
-          </p>
+      <form className="pt-form" onSubmit={(e) => void handleSave(e)}>
+        {step === 1 && (
+          <div className="pt-step-pane" key="step-1">
+            <div className="pt-mode-row" data-mode={mode} role="tablist" aria-label="Guide mode">
+              <span className="pt-mode-thumb" aria-hidden="true" />
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'job_hunt'}
+                className={`pt-mode-btn ${mode === 'job_hunt' ? 'is-on' : ''}`}
+                onClick={() => {
+                  setMode('job_hunt');
+                  if (!editingId) setIcon('briefcase');
+                  buzz('detent');
+                }}
+              >
+                <Icon name="briefcase" size={16} />
+                <span>Job Hunt</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'gtme'}
+                className={`pt-mode-btn ${mode === 'gtme' ? 'is-on' : ''}`}
+                onClick={() => {
+                  setMode('gtme');
+                  if (!editingId) setIcon('target');
+                  buzz('detent');
+                }}
+              >
+                <Icon name="target" size={16} />
+                <span>GTME</span>
+              </button>
+            </div>
+            <p className="pt-hint">
+              {mode === 'gtme'
+                ? 'GTME injects your full GTM skill manual (B2B & B2C readiness, fmcrawl / fxtwitter X lookup, and strict contact gates).'
+                : 'Job Hunt locks onto your uploaded CV, portfolio URL, and preferred connectors.'}
+            </p>
+            <FloatingInput
+              label="Guide name"
+              icon="file_text"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (error) setError(null);
+              }}
+              placeholder={mode === 'gtme' ? 'e.g. Local Wedding Creators' : 'e.g. Senior React Remote'}
+              maxLength={80}
+              required
+            />
+          </div>
         )}
 
-        <FloatingInput
-          label="Title"
-          icon={icon}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={mode === 'gtme' ? 'Lagos SaaS founders outreach' : 'Senior product designer roles'}
-          maxLength={80}
-        />
+        {step === 2 && (
+          <div className="pt-step-pane" key="step-2">
+            <FloatingInput
+              label="Short summary"
+              icon="sparkles"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={
+                mode === 'gtme'
+                  ? 'Qualified prospects with active need & verified contact'
+                  : 'Remote roles matching my CV and projects'
+              }
+              maxLength={240}
+            />
+            <FloatingInput
+              label={mode === 'gtme' ? 'Ideal audience / ICP' : 'Target roles'}
+              icon="target"
+              value={targetRolesOrIcp}
+              onChange={(e) => setTargetRolesOrIcp(e.target.value)}
+              placeholder={
+                mode === 'gtme'
+                  ? 'Brides in Lagos, founders hiring GTM, seed SaaS...'
+                  : 'Founding engineer, Full-stack developer, $100k+'
+              }
+              maxLength={400}
+            />
+          </div>
+        )}
 
-        <FloatingInput
-          label="Short guide text"
-          icon="file_text"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Shown on your home carousel card"
-          maxLength={240}
-        />
+        {step === 3 && (
+          <div className="pt-step-pane" key="step-3">
+            <FloatingTextarea
+              label="Instructions for your AI"
+              icon="code"
+              rows={4}
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              placeholder={
+                mode === 'gtme'
+                  ? 'Skip B2B filters if targeting everyday buyers; verify phone/email & log complete leads to /leads…'
+                  : 'Tailor from my CV, check portfolio & X before applying, prioritize warm intros…'
+              }
+              maxLength={3000}
+            />
+          </div>
+        )}
 
-        <FloatingInput
-          label={mode === 'gtme' ? 'Target ICP & signals' : 'Target roles & stack'}
-          icon={mode === 'gtme' ? 'target' : 'compass'}
-          value={targetRolesOrIcp}
-          onChange={(e) => setTargetRolesOrIcp(e.target.value)}
-          placeholder={mode === 'gtme' ? 'Seed–Series A founders hiring growth' : 'Remote React / Design Engineer, $80k+'}
-          maxLength={400}
-        />
-
-        <FloatingTextarea
-          label="Hyper-specific instructions"
-          icon="sparkles"
-          rows={3}
-          value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
-          placeholder={
-            mode === 'gtme'
-              ? 'Verify email + WhatsApp before sending, log complete leads to /leads…'
-              : 'Tailor from my CV, check portfolio & X before applying…'
-          }
-          maxLength={3000}
-        />
-
-        <div className="pt-pickers">
-          <div className="pt-picker-group">
-            <span>Color tag</span>
-            <div className="pt-colors">
-              {COLOR_OPTIONS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-label={c.label}
-                  className={`pt-color-dot ${color === c.id ? 'is-on' : ''}`}
-                  style={{ background: c.hex }}
-                  onClick={() => {
-                    setColor(c.id);
-                    buzz('detent');
-                  }}
-                />
-              ))}
+        {step === 4 && (
+          <div className="pt-step-pane" key="step-4">
+            <div className="pt-pickers">
+              <div className="pt-picker-group">
+                <span>Card tint</span>
+                <div className="pt-colors">
+                  {COLOR_OPTIONS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-label={c.label}
+                      className={`pt-color-dot ${c.pastelClass} ${color === c.id ? 'is-on' : ''}`}
+                      onClick={() => {
+                        setColor(c.id);
+                        buzz('detent');
+                      }}
+                    >
+                      <span style={{ background: c.hex }} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="pt-picker-group">
+                <span>Icon</span>
+                <div className="pt-icons">
+                  {ICON_OPTIONS.map((ic) => (
+                    <button
+                      key={ic}
+                      type="button"
+                      aria-label={ic}
+                      className={`pt-icon-pick ${icon === ic ? 'is-on' : ''}`}
+                      onClick={() => {
+                        setIcon(ic);
+                        buzz('detent');
+                      }}
+                    >
+                      <Icon name={ic} size={15} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className={`pt-review-pill ${activeColor.pastelClass}`}>
+              <Icon name={icon} size={16} />
+              <div>
+                <strong>{title || 'Untitled guide'}</strong>
+                <small>{mode === 'gtme' ? 'GTME Skill Mode' : 'Job Hunt Mode'} · {targetRolesOrIcp || description || 'Ready to copy & run'}</small>
+              </div>
             </div>
           </div>
-          <div className="pt-picker-group">
-            <span>Icon</span>
-            <div className="pt-icons">
-              {ICON_OPTIONS.map((ic) => (
-                <button
-                  key={ic}
-                  type="button"
-                  aria-label={ic}
-                  className={`pt-icon-pick ${icon === ic ? 'is-on' : ''}`}
-                  onClick={() => {
-                    setIcon(ic);
-                    buzz('detent');
-                  }}
-                >
-                  <Icon name={ic} size={15} />
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        )}
 
         {error && <p className="pt-error">{error}</p>}
 
         <div className="pt-sheet-actions">
-          {editingId && (
+          {step > 1 ? (
+            <button type="button" className="pt-btn-tonal" onClick={handlePrevStep}>
+              <Icon name="arrow_back" size={16} />
+              <span>Back</span>
+            </button>
+          ) : editingId ? (
             <button
               type="button"
               className="pt-btn-ghost"
@@ -369,20 +479,29 @@ export function PromptTemplatesCarousel() {
               <Icon name="trash" size={16} />
               <span>Delete</span>
             </button>
-          )}
-          {editingId && (
+          ) : null}
+
+          {editingId && step === 4 && (
             <button
               type="button"
               className="pt-btn-tonal"
               onClick={() => void handleCopyLink(editingId)}
             >
               <Icon name={copiedId === editingId ? 'check' : 'link'} size={15} />
-              <span>{copiedId === editingId ? 'Copied' : 'Copy URL'}</span>
+              <span>{copiedId === editingId ? 'Copied' : 'URL'}</span>
             </button>
           )}
-          <button type="submit" className="pt-btn-primary tc tactile-bg-violet" disabled={saving}>
-            <span>{saving ? 'Saving…' : editingId ? 'Save guide' : 'Create guide'}</span>
-          </button>
+
+          {step < 4 ? (
+            <button type="button" className="pt-btn-primary tc tactile-bg-violet" onClick={handleNextStep}>
+              <span>Next</span>
+              <Icon name="arrow_forward" size={16} />
+            </button>
+          ) : (
+            <button type="submit" className="pt-btn-primary tc tactile-bg-violet" disabled={saving}>
+              <span>{saving ? 'Saving…' : editingId ? 'Save guide' : 'Create guide'}</span>
+            </button>
+          )}
         </div>
       </form>
     </div>
@@ -396,11 +515,10 @@ export function PromptTemplatesCarousel() {
           {promptTemplates.length}/{maxAllowed}
         </span>
       </div>
-
       <div className="pt-carousel" role="list">
-        <article className="pt-card" role="listitem">
+        <article className="pt-card is-pastel-sky" role="listitem">
           <div className="pt-card-top">
-            <span className="pt-card-icon" style={{ color: '#4b39e8', background: 'rgba(75, 57, 232, 0.10)' }}>
+            <span className="pt-card-icon">
               <Icon name="sparkles" size={16} />
             </span>
             <span className="pt-mode-text">Universal · Default</span>
@@ -419,8 +537,12 @@ export function PromptTemplatesCarousel() {
             <span>{copiedId === '__universal__' ? 'Copied' : 'Copy link'}</span>
           </button>
           <span className="pt-scoop">
-            <svg className="pt-fillet-top" viewBox="0 0 22 22" aria-hidden="true"><path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" /></svg>
-            <svg className="pt-fillet-left" viewBox="0 0 22 22" aria-hidden="true"><path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" /></svg>
+            <svg className="pt-fillet-top" viewBox="0 0 22 22" aria-hidden="true">
+              <path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" />
+            </svg>
+            <svg className="pt-fillet-left" viewBox="0 0 22 22" aria-hidden="true">
+              <path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" />
+            </svg>
             <button
               type="button"
               className="pt-corner-btn"
@@ -433,23 +555,20 @@ export function PromptTemplatesCarousel() {
         </article>
 
         {promptTemplates.map((tpl) => {
-          const accent = colorHex(tpl.color);
+          const meta = colorMeta(tpl.color);
           const isCopied = copiedId === tpl.id;
           return (
             <article
               key={tpl.id}
-              className="pt-card"
+              className={`pt-card ${meta.pastelClass}`}
               role="listitem"
               onClick={(e) => openEdit(tpl, e.currentTarget)}
             >
               <div className="pt-card-top">
-                <span
-                  className="pt-card-icon"
-                  style={{ color: accent, background: `${accent}1a` }}
-                >
+                <span className="pt-card-icon">
                   <Icon name={tpl.icon} size={16} />
                 </span>
-                <span className="pt-mode-text" style={{ color: accent }}>
+                <span className="pt-mode-text">
                   {tpl.mode === 'gtme' ? 'GTME · Skill' : 'Job Hunt'}
                 </span>
               </div>
@@ -470,12 +589,16 @@ export function PromptTemplatesCarousel() {
                 <span>{isCopied ? 'Copied' : 'Copy link'}</span>
               </button>
               <span className="pt-scoop">
-                <svg className="pt-fillet-top" viewBox="0 0 22 22" aria-hidden="true"><path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" /></svg>
-                <svg className="pt-fillet-left" viewBox="0 0 22 22" aria-hidden="true"><path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" /></svg>
+                <svg className="pt-fillet-top" viewBox="0 0 22 22" aria-hidden="true">
+                  <path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" />
+                </svg>
+                <svg className="pt-fillet-left" viewBox="0 0 22 22" aria-hidden="true">
+                  <path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" />
+                </svg>
                 <button
                   type="button"
                   className="pt-corner-btn"
-                  style={{ background: accent, color: '#ffffff' }}
+                  style={{ background: meta.hex, color: '#ffffff' }}
                   aria-label={`Edit ${tpl.title}`}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -496,11 +619,15 @@ export function PromptTemplatesCarousel() {
             onClick={(e) => openCreate(e.currentTarget)}
           >
             <div className="pt-add-mid">
-              <p>Create a hyper-specific guide for Job Hunt or GTM engineering.</p>
+              <p>Create a tailored guide for Job Hunt or GTM engineering.</p>
             </div>
             <span className="pt-scoop">
-              <svg className="pt-fillet-top" viewBox="0 0 22 22" aria-hidden="true"><path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" /></svg>
-              <svg className="pt-fillet-left" viewBox="0 0 22 22" aria-hidden="true"><path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" /></svg>
+              <svg className="pt-fillet-top" viewBox="0 0 22 22" aria-hidden="true">
+                <path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" />
+              </svg>
+              <svg className="pt-fillet-left" viewBox="0 0 22 22" aria-hidden="true">
+                <path d="M22 0 V22 H0 A22 22 0 0 0 22 0 Z" fill="currentColor" />
+              </svg>
               <button
                 type="button"
                 className="pt-corner-btn"
@@ -516,7 +643,6 @@ export function PromptTemplatesCarousel() {
           </article>
         )}
       </div>
-
       {portalEl && createPortal(sheetBody, portalEl)}
     </section>
   );

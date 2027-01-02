@@ -1,8 +1,8 @@
 {
   "appName": "Abbadon",
   "packageName": "cloud.getmach.outreachagent",
-  "versionName": "1.0.14",
-  "versionCode": 17,
+  "versionName": "1.0.15",
+  "versionCode": 18,
   "alwaysOn": true,
   "notificationIcon": {
     "source": "ic-notif.png",
@@ -16,15 +16,15 @@
   "theme": {
     "color": "#FFFFFF",
     "accentColor": "#4B39E8",
-    "splashBackgroundColor": "#FFFFFF",
-    "lightBackgroundColor": "#FFFFFF",
-    "darkBackgroundColor": "#FFFFFF",
+    "splashBackgroundColor": "#f5f1e8",
+    "lightBackgroundColor": "#f5f1e8",
+    "darkBackgroundColor": "#141210",
     "statusBarColor": "#FFFFFF",
-    "lightNavBarColor": "#FFFFFF",
-    "darkNavBarColor": "#FFFFFF",
+    "lightNavBarColor": "#f5f1e8",
+    "darkNavBarColor": "#141210",
     "navigationBarColor": "#FFFFFF",
-    "followSystemDarkMode": false,
-    "dynamicMetaThemeColor": false,
+    "followSystemDarkMode": true,
+    "dynamicMetaThemeColor": true,
     "statusBarStyle": "dark"
   },
   "splash": {
@@ -65,6 +65,6 @@
       "missesYouTitle": "Abbadon misses you"
     },
     "foregroundTitle": "Abbadon: AI is inactive",
-    "foregroundBody": "0 jobs sent • Last active: --"
+    "foregroundBody": "0 jobs sent \u2022 Last active: --"
   }
 }

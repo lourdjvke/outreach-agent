@@ -72,6 +72,7 @@ import {
   updatePromptTemplateApi,
   deletePromptTemplateApi,
   uploadCvToWorkerApi,
+  trackReplyApi,
 } from '../lib/workerApi';
 import {
   checkBatteryUnrestricted,
@@ -90,6 +91,7 @@ import {
   requestOverlayPermission,
   requestPushPermissions,
   stopMachNotify,
+  subscribeIncomingReplies,
   subscribeMachNotify,
   syncMachBackgroundStatus,
   syncNativeAgentStats,
@@ -663,9 +665,9 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
 
     const emailSentCount = emails.filter((e) => e.status === 'sent').length;
     const waAttendedCount = whatsappLeads.filter((w) => w.attended).length;
-    const statEmail = agentStats?.allTime?.emailsSent || 0;
-    const statDms = agentStats?.allTime?.dmsSent || 0;
-    const statWa = agentStats?.allTime?.whatsappAttended || 0;
+    const statEmail = agentStats?.lifetime?.emailsSent || 0;
+    const statDms = agentStats?.lifetime?.dmsSent || 0;
+    const statWa = agentStats?.lifetime?.whatsappAttended || 0;
     const totalJobsSent = Math.max(statEmail + statDms + statWa, emailSentCount + waAttendedCount);
     const lastActiveAt = agentStatus?.lastActiveAt || agentStatus?.updatedAt || 0;
 
@@ -1228,6 +1230,51 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshLocalDeviceStatus]);
 
+  // Listen to native incoming notification / WhatsApp / local app reply events and report matched replies to Worker
+  const seenReplyKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!user || !isMachApkRuntime()) return;
+    const uid = user.uid;
+    return subscribeIncomingReplies((sig) => {
+      const dedupeKey = sig.notificationKey || `${sig.channel}:${sig.sender || sig.email || sig.phone || ''}:${Math.floor(sig.ts / 30000)}`;
+      if (seenReplyKeysRef.current.has(dedupeKey)) return;
+      seenReplyKeysRef.current.add(dedupeKey);
+      if (seenReplyKeysRef.current.size > 200) {
+        const first = seenReplyKeysRef.current.values().next().value;
+        if (first) seenReplyKeysRef.current.delete(first);
+      }
+      const supportedReplyChannel =
+        sig.channel === 'email' ||
+        sig.channel === 'gmail' ||
+        sig.channel === 'whatsapp' ||
+        sig.channel === 'whatsapp_business' ||
+        sig.channel === 'telegram' ||
+        sig.channel === 'x' ||
+        sig.channel === 'instagram' ||
+        sig.channel === 'messenger' ||
+        sig.channel === 'linkedin';
+      if (!supportedReplyChannel) return;
+      void trackReplyApi(
+        uid,
+        {
+          channel: sig.channel,
+          email: sig.email,
+          phone: sig.phone,
+          sender: sig.sender,
+          subject: sig.subject,
+          replyPreview: sig.text,
+          notificationKey: sig.notificationKey,
+          packageName: sig.packageName,
+        },
+        settingsRef.current.agentUrl
+      ).then((res) => {
+        if (res.matched) {
+          void refreshDashboardForUid(uid, settingsRef.current.agentUrl);
+        }
+      });
+    });
+  }, [user, refreshDashboardForUid]);
+
   useEffect(() => {
     if (!isMachApkRuntime()) return;
     if (!user) {
@@ -1588,7 +1635,7 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
       if (!user) return { ok: false, error: 'Sign in first.' };
       const res = await createPromptTemplateApi(user.uid, payload, settingsRef.current.agentUrl);
       if (res.paywall) {
-        openPaywall('Pro unlocks up to 20 Job Hunt and GTME prompt templates.', 'Prompt Templates');
+        openPaywall({ reason: 'Pro unlocks up to 20 Job Hunt and GTME prompt templates.', featureLabel: 'Prompt Templates' });
         return res;
       }
       if (res.template) {

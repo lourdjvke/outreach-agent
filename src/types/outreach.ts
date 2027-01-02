@@ -167,8 +167,17 @@ declare global {
         open: (
           source: HTMLElement | null,
           html: string,
-          options?: { surface?: string; grab?: boolean }
+          options?: {
+            surface?: string;
+            grab?: boolean;
+            maxWidth?: number;
+            fromTop?: boolean;
+            onReady?: (bodyEl: HTMLElement, sheetEl?: HTMLElement) => void;
+          }
         ) => void;
+        close?: () => void;
+        expand?: () => void;
+        fit?: () => void;
       };
       enhanceRange?: (el: HTMLInputElement) => (() => void) | void;
       hydrateTactileColors?: (root?: ParentNode) => void;

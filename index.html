@@ -34,13 +34,13 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        background: #f5f1e8;
+        background: radial-gradient(circle at 50% 34%, #efe4d2 0%, #f5f1e8 60%, #ebe1cf 100%);
         color: #17152b;
-        transition: opacity 0.48s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.48s ease;
+        transition: opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.52s ease;
         overflow: hidden;
       }
       html.gl-dark #abbadon-splash {
-        background: #141210;
+        background: radial-gradient(circle at 50% 34%, #261f1a 0%, #141210 62%, #0c0b0a 100%);
         color: #f4efe6;
       }
       #abbadon-splash.is-hidden {
@@ -57,6 +57,7 @@
         object-position: center;
         pointer-events: none;
         user-select: none;
+        opacity: 1;
         transform: scale(1.03);
         animation: abSplashBgBreathe 8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
       }
@@ -123,8 +124,8 @@
   </head>
   <body>
     <div id="abbadon-splash" role="status" aria-label="Loading Abbadon">
-      <img class="ab-splash-bg ab-splash-bg-light" src="./assets/splash-bg-light.jpg" alt="" aria-hidden="true" />
-      <img class="ab-splash-bg ab-splash-bg-dark" src="./assets/splash-bg-dark.jpg" alt="" aria-hidden="true" />
+      <img id="ab-splash-light" class="ab-splash-bg ab-splash-bg-light" src="./assets/splash-bg-light.jpg" alt="" aria-hidden="true" decoding="async" fetchpriority="high" />
+      <img id="ab-splash-dark" class="ab-splash-bg ab-splash-bg-dark" src="./assets/splash-bg-dark.jpg" alt="" aria-hidden="true" decoding="async" fetchpriority="high" />
       <div class="ab-splash-stage">
         <svg class="ab-splash-svg" viewBox="0 0 120 120" aria-hidden="true">
           <path id="ab-splash-path" class="ab-splash-shape" d="M60 22 C86 22 98 34 98 60 C98 86 86 98 60 98 C34 98 22 86 22 60 C22 34 34 22 60 22 Z" />
@@ -139,6 +140,9 @@
         var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         var rafId = 0;
         var alive = true;
+        var startedAt = performance.now();
+        var minVisibleUntil = startedAt + 1450;
+        var dismissScheduled = false;
         function polar(kind, t) {
           var c = Math.cos(t), s = Math.sin(t), r = 1;
           if (kind === 0) {
@@ -155,16 +159,15 @@
           }
         }
         function ease(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
-        var start = performance.now();
         var CYCLE = 2400;
         function tick(now) {
           if (!alive || !pathEl) return;
-          var elapsed = (now - start) / CYCLE;
+          var elapsed = (now - startedAt) / CYCLE;
           var a = Math.floor(elapsed) % 4;
           var b = (a + 1) % 4;
           var local = elapsed - Math.floor(elapsed);
           var p = local < 0.36 ? 0 : ease((local - 0.36) / 0.64);
-          var R = 36, rot = (now - start) * 0.00018;
+          var R = 36, rot = (now - startedAt) * 0.00018;
           var d = "";
           var N = 96;
           for (var i = 0; i <= N; i++) {
@@ -181,7 +184,7 @@
           rafId = requestAnimationFrame(tick);
         }
         if (!reduced && pathEl) rafId = requestAnimationFrame(tick);
-        window.__abbadonSplashDone = function () {
+        function finishSplashNow() {
           alive = false;
           if (rafId) cancelAnimationFrame(rafId);
           var el = document.getElementById("abbadon-splash");
@@ -189,9 +192,32 @@
           el.classList.add("is-hidden");
           window.setTimeout(function () {
             if (el && el.parentNode) el.parentNode.removeChild(el);
-          }, 500);
+          }, 540);
+        }
+        window.__abbadonSplashDone = function () {
+          if (dismissScheduled) return;
+          dismissScheduled = true;
+          var isDarkNow = document.documentElement.classList.contains("gl-dark");
+          var activeImg = document.getElementById(isDarkNow ? "ab-splash-dark" : "ab-splash-light");
+          var runDismiss = function () {
+            var waitLeft = Math.max(0, minVisibleUntil - performance.now());
+            window.setTimeout(finishSplashNow, waitLeft);
+          };
+          if (activeImg && !activeImg.complete) {
+            var settled = false;
+            var settle = function () {
+              if (settled) return;
+              settled = true;
+              runDismiss();
+            };
+            activeImg.addEventListener("load", settle, { once: true });
+            activeImg.addEventListener("error", settle, { once: true });
+            window.setTimeout(settle, 1800);
+          } else {
+            runDismiss();
+          }
         };
-        window.setTimeout(window.__abbadonSplashDone, 6000);
+        window.setTimeout(finishSplashNow, 5200);
       })();
     </script>
     <script src="./assets/tactile/tactile-glass.js"></script>

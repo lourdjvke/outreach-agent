@@ -25,6 +25,7 @@ export interface StatsBucket {
   emailsReplied: number;
   whatsappLogged: number;
   whatsappAttended: number;
+  whatsappReplied?: number;
   pendingResponses: number;
   dmsSent: number;
   dmsReplied: number;
@@ -140,6 +141,7 @@ export interface PlanTierLimits {
   totalLeads: number;
   autoSendEnabled: boolean;
   minSendIntervalSec: number;
+  promptTemplates?: number;
 }
 
 export interface PlanSnapshot {
@@ -716,6 +718,7 @@ export function createEmptyStats(): AgentStats {
     emailsReplied: 0,
     whatsappLogged: 0,
     whatsappAttended: 0,
+    whatsappReplied: 0,
     pendingResponses: 0,
     dmsSent: 0,
     dmsReplied: 0,
@@ -842,4 +845,39 @@ export async function uploadCvToWorkerApi(
   const data = await res.json();
   if (!res.ok || !data?.ok) throw new Error(data?.error || 'Could not upload CV to GitHub storage.');
   return data;
+}
+
+export async function trackReplyApi(
+  uid: string,
+  payload: {
+    channel: string;
+    recordId?: string;
+    email?: string;
+    phone?: string;
+    sender?: string;
+    subject?: string;
+    replyPreview?: string;
+    notificationKey?: string;
+    packageName?: string;
+  },
+  customAgentUrl?: string
+): Promise<{ ok: boolean; matched?: boolean; deduped?: boolean; channel?: string; recordId?: string }> {
+  try {
+    const base = resolveWorkerBase(customAgentUrl);
+    const res = await fetch(`${base}/${encodeURIComponent(uid)}/track/reply`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: Boolean(res.ok && data?.ok),
+      matched: Boolean(data?.matched),
+      deduped: Boolean(data?.deduped),
+      channel: data?.channel,
+      recordId: data?.recordId,
+    };
+  } catch {
+    return { ok: false };
+  }
 }

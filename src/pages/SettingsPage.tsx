@@ -384,18 +384,30 @@ export function SettingsPage() {
               <h2>Connectors</h2>
             </div>
             <p>Manage Gmail, WhatsApp, WhatsApp Business, and Telegram auto-send connectors.</p>
-            <button
-              type="button"
-              className="m3-btn-tonal"
-              style={{ marginTop: 10, width: '100%' }}
-              onClick={() => {
-                buzz('detent');
-                navigate('/permissions');
-              }}
-            >
-              <Icon name="tune" size={18} />
-              <span>Connectors</span>
-            </button>
+            <div className="settings-conn-actions">
+              <button
+                type="button"
+                className="m3-btn-tonal"
+                onClick={() => {
+                  buzz('detent');
+                  navigate('/permissions');
+                }}
+              >
+                <Icon name="tune" size={18} />
+                <span>Connectors</span>
+              </button>
+              <button
+                type="button"
+                className="m3-btn-tonal"
+                onClick={() => {
+                  buzz('detent');
+                  navigate('/test-connectors');
+                }}
+              >
+                <Icon name="send" size={17} />
+                <span>Test connectors</span>
+              </button>
+            </div>
             <button
               type="button"
               className="m3-btn-tonal"

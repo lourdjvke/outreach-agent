@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Icon } from '../components/Icon';
 import { Link, useNavigate } from 'react-router-dom';
 import { TactileRange } from '../components/TactileRange';
 import { useOutreach } from '../context/OutreachContext';
@@ -52,6 +53,7 @@ export function SettingsPage() {
     pushSubscribed,
     enablePushNotifications,
     plan,
+    portfolio,
     latestRelease,
     installedVersion,
     updateAvailable,
@@ -327,9 +329,7 @@ export function SettingsPage() {
             }}
           >
             <span className="settings-apk-bell-icon" aria-hidden="true">
-              <span className="ms">
-                {pushLiveInApk ? 'notifications_active' : 'notifications_off'}
-              </span>
+              <Icon name={pushLiveInApk ? 'notifications_active' : 'notifications_off'} size={18} />
             </span>
             <span className="settings-apk-bell-label">
               {pushLiveInApk ? 'Push subscribed' : 'Enable push'}
@@ -363,7 +363,7 @@ export function SettingsPage() {
       {settingsCrumb !== 'all' && (
         <div className="oa-crumb-trail">
           <button type="button" className="oa-crumb-back" onClick={() => { buzz('detent'); setSettingsCrumb('all'); }}>
-            <span className="ms" aria-hidden="true">arrow_back</span>
+            <Icon name="arrow_back" size={18} />
             <span>Settings</span>
           </button>
           <span className="oa-crumb-sep" aria-hidden="true">/</span>
@@ -391,8 +391,20 @@ export function SettingsPage() {
                 navigate('/permissions');
               }}
             >
-              <span className="ms" aria-hidden="true">tune</span>
+              <Icon name="tune" size={18} />
               <span>Connectors</span>
+            </button>
+            <button
+              type="button"
+              className="m3-btn-tonal"
+              style={{ marginTop: 8, width: '100%' }}
+              onClick={() => {
+                buzz('detent');
+                navigate('/portfolio');
+              }}
+            >
+              <Icon name="portfolio" size={17} />
+              <span>Mach AAP &amp; Portfolio</span>
             </button>
             <div className="ab-theme-row" role="radiogroup" aria-label="Appearance">
               {(['system', 'light', 'dark'] as const).map((t) => (
@@ -412,7 +424,32 @@ export function SettingsPage() {
               ))}
             </div>
           </div>
-          {plan?.enforcementEnabled && (
+          <div className="oa-card flat-card">
+            <div className="oa-card-head-row">
+              <h2>Mach AAP</h2>
+              <span className="pf-meta-inline">
+                {portfolio?.machAapConfigured ? 'Connected' : 'Not set'}
+              </span>
+            </div>
+            <p>
+              {portfolio?.machAapConfigured
+                ? `Hosting connected to ${portfolio.machAapProjectSlug}. If no portfolio URL is set, your AI can convert a Framer template via framer-2-html or build from Dribbble/Behance and host it automatically.`
+                : 'Connect your Mach AAP so your AI can build and host a portfolio automatically from Framer templates or custom references.'}
+            </p>
+            <button
+              type="button"
+              className="m3-btn-tonal"
+              style={{ marginTop: 10, width: '100%' }}
+              onClick={() => {
+                buzz('detent');
+                navigate('/portfolio');
+              }}
+            >
+              <Icon name="link" size={16} />
+              <span>{portfolio?.machAapConfigured ? 'Manage Mach AAP' : 'Connect Mach AAP'}</span>
+            </button>
+          </div>
+                    {plan?.enforcementEnabled && (
           <div className="oa-card">
             <div className="oa-card-head-row">
               <h2>Plan &amp; usage</h2>
@@ -448,7 +485,7 @@ export function SettingsPage() {
                 openPaywall({ featureLabel: 'Abbadon Pro' });
               }}
             >
-              <span className="ms" aria-hidden="true">workspace_premium</span>
+              <Icon name="workspace_premium" size={18} />
               <span>View Pro & Premium plans (₦)</span>
             </button>
           </div>
@@ -477,7 +514,7 @@ export function SettingsPage() {
                     openUpdatePrompt();
                   }}
                 >
-                  <span className="ms" aria-hidden="true">download</span>
+                  <Icon name="download" size={18} />
                   <span>Update to v{latestRelease?.versionName}</span>
                 </button>
               )}
@@ -488,7 +525,7 @@ export function SettingsPage() {
                 disabled={checkingUpdate}
                 onClick={() => void handleCheckUpdate()}
               >
-                <span className="ms" aria-hidden="true">refresh</span>
+                <Icon name="refresh" size={18} />
                 <span>{checkingUpdate ? 'Checking…' : 'Check for updates'}</span>
               </button>
             </div>
@@ -609,7 +646,7 @@ export function SettingsPage() {
               aria-label={guideCopied ? 'Guide URL copied' : 'Copy guide URL'}
               onClick={handleCopyGuide}
             >
-              <span className="ms">{guideCopied ? 'check' : 'content_copy'}</span>
+              <Icon name={guideCopied ? 'check' : 'content_copy'} size={18} />
             </button>
           </div>
 
@@ -758,7 +795,7 @@ export function SettingsPage() {
             />
           </label>
           <div className="note">
-            <span className="ms">{settings.hasAppPassword ? 'verified_user' : settings.needsAppPasswordReentry ? 'key' : 'lock'}</span>
+            <Icon name={settings.hasAppPassword ? 'verified_user' : settings.needsAppPasswordReentry ? 'key' : 'lock'} size={18} />
             <span>
               {settings.hasAppPassword ? (
                 <>
@@ -822,7 +859,7 @@ export function SettingsPage() {
                   void openDeviceAccessibilitySettings();
                 }}
               >
-                <span className="ms">accessibility_new</span>
+                <Icon name="accessibility_new" size={18} />
                 <span>Enable Android Accessibility (Auto-Tap Send)</span>
               </button>
             ) : (
@@ -830,7 +867,7 @@ export function SettingsPage() {
                 className="oa-alert-banner"
                 style={{ marginBottom: 10, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
               >
-                <span className="ms tactile-color-green">verified_user</span>
+                <Icon name="verified_user" size={18} className="tactile-color-green" />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <b>Accessibility active</b>
                   <small>Auto-taps Send on your chosen WhatsApp app and returns to Abbadon</small>
@@ -848,7 +885,7 @@ export function SettingsPage() {
                   void openDeviceListenerSettings();
                 }}
               >
-                <span className="ms">notifications_active</span>
+                <Icon name="notifications_active" size={18} />
                 <span>Allow Notification Access (Zero-Open Silent Replies)</span>
               </button>
             ) : (
@@ -856,7 +893,7 @@ export function SettingsPage() {
                 className="oa-alert-banner"
                 style={{ marginBottom: 14, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
               >
-                <span className="ms tactile-color-green">mark_chat_read</span>
+                <Icon name="mark_chat_read" size={18} className="tactile-color-green" />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <b>Notification Reply active</b>
                   <small>Active notification threads reply invisibly without opening WhatsApp</small>
@@ -873,7 +910,7 @@ export function SettingsPage() {
                   void requestOverlayAccess();
                 }}
               >
-                <span className="ms">layers</span>
+                <Icon name="layers" size={18} />
                 <span>Allow Display Over Other Apps (Send While Closed)</span>
               </button>
             ) : (
@@ -881,7 +918,7 @@ export function SettingsPage() {
                 className="oa-alert-banner"
                 style={{ marginBottom: 14, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
               >
-                <span className="ms tactile-color-green">verified_user</span>
+                <Icon name="verified_user" size={18} className="tactile-color-green" />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <b>Display Over Other Apps active</b>
                   <small>Dispatches outreach automatically even when Abbadon is minimized</small>
@@ -898,7 +935,7 @@ export function SettingsPage() {
                   void requestBatteryExemption();
                 }}
               >
-                <span className="ms">battery_saver</span>
+                <Icon name="battery_saver" size={18} />
                 <span>Set Battery to Unrestricted (Reliable Background Dispatch)</span>
               </button>
             ) : (
@@ -906,7 +943,7 @@ export function SettingsPage() {
                 className="oa-alert-banner"
                 style={{ marginBottom: 14, background: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)' }}
               >
-                <span className="ms tactile-color-green">battery_charging_full</span>
+                <Icon name="battery_charging_full" size={18} className="tactile-color-green" />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <b>Unrestricted Battery active</b>
                   <small>Android will not freeze background outreach workers</small>
@@ -925,7 +962,7 @@ export function SettingsPage() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <span className="ms tactile-color-blue" style={{ fontSize: 22 }}>screen_lock_portrait</span>
+                <Icon name="screen_lock_portrait" size={22} className="tactile-color-blue" />
                 <div style={{ flex: 1 }}>
                   <b style={{ fontSize: '0.94rem', display: 'block' }}>Screen-Off & Lockscreen Outreach</b>
                   <small style={{ opacity: 0.75 }}>How queued auto-sends dispatch without interrupting you</small>
@@ -949,9 +986,7 @@ export function SettingsPage() {
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, opacity: 0.8, fontSize: '0.78rem' }}>
-                  <span className="ms" style={{ fontSize: 16 }}>
-                    {deviceLocked ? 'lock' : 'lock_open'}
-                  </span>
+                  <Icon name={deviceLocked ? 'lock' : 'lock_open'} size={16} />
                   <span>
                     {deviceLocked
                       ? 'Keyguard currently locked: Queued items will dispatch the instant you unlock'
@@ -1138,7 +1173,7 @@ export function SettingsPage() {
                   }
                 }}
               >
-                <span className="ms">notifications_active</span>
+                <Icon name="notifications_active" size={18} />
                 <span>
                   {pushPermission === 'denied'
                     ? isMachApkRuntime()

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Icon } from '../components/Icon';
 import { useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
 import { isMachApkRuntime } from '../lib/machNotify';
@@ -6,7 +7,7 @@ import { buzz, prefersReducedMotion } from '../utils/geometry';
 
 export function OnboardingCvPage() {
   const navigate = useNavigate();
-  const { about, setAbout, setPendingUpload, setReadyForAuth } = useOutreach();
+  const { about, setAbout, setPendingUpload, setReadyForAuth, user, uploadCvFile } = useOutreach();
 
   const [showSay, setShowSay] = useState(() => about.trim().length > 0);
   const [hearText, setHearText] = useState('');
@@ -70,6 +71,7 @@ export function OnboardingCvPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (user) { void uploadCvFile(file).catch(() => {}); }
     goGenerating(true, file);
   };
 
@@ -78,7 +80,7 @@ export function OnboardingCvPage() {
       <h1>Do you have a CV?</h1>
       <div>
         <label className="oa-line tactile-border-violet">
-          <span className="ms tactile-color-violet">upload_file</span>
+          <Icon name="upload_file" size={18} className="tactile-color-violet" />
           Upload CV
           <input
             type="file"
@@ -104,7 +106,7 @@ export function OnboardingCvPage() {
             aria-label="Say what you want"
             onClick={handleMic}
           >
-            <span className="ms tactile-color-violet">mic</span>
+            <Icon name="mic" size={18} className="tactile-color-violet" />
           </button>
         </div>
       </div>
@@ -129,7 +131,7 @@ export function OnboardingCvPage() {
             }
           >
             <span>Continue</span>
-            <span className="ms">arrow_forward</span>
+            <Icon name="arrow_forward" size={18} />
           </button>
         </div>
       )}

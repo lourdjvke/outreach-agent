@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from '../components/Icon';
 import { Link } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
 import { dispatchNativeWhatsApp, isMachApkRuntime } from '../lib/machNotify';
@@ -246,7 +247,7 @@ export function WhatsAppPage() {
 
       {dupAlerts.length > 0 && (
         <div className="oa-alert-banner" role="alert">
-          <span className="ms">warning</span>
+          <Icon name="warning" size={18} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <b>{dupAlerts[0].title}</b>
             <small>{dupAlerts[0].detail}</small>
@@ -308,7 +309,7 @@ export function WhatsAppPage() {
                       void toggleWhatsAppAttended(lead.id, !lead.attended);
                     }}
                   >
-                    <span className="ms">done_all</span>
+                    <Icon name="done_all" size={18} />
                   </button>
                 </div>
                 <p>{lead.message}</p>
@@ -337,7 +338,7 @@ export function WhatsAppPage() {
                     aria-label={copiedId === lead.id ? 'Draft copied' : 'Copy draft'}
                     onClick={() => handleCopy(lead.id, lead.message)}
                   >
-                    <span className="ms">{copiedId === lead.id ? 'check' : 'content_copy'}</span>
+                    <Icon name={copiedId === lead.id ? 'check' : 'content_copy'} size={18} />
                   </button>
                   {!bad && (
                     <button
@@ -356,7 +357,7 @@ export function WhatsAppPage() {
                         });
                       }}
                     >
-                      <span className="ms">person_off</span>
+                      <Icon name="person_off" size={18} />
                     </button>
                   )}
                 </div>

@@ -37,7 +37,7 @@ export const VIEW_TITLES: Record<ViewId, string> = {
   0: 'Today',
   1: 'Jobs',
   2: 'Email',
-  3: 'DMs',
+  3: 'Portfolio',
   4: 'WhatsApp',
   5: 'Settings',
 };
@@ -46,7 +46,7 @@ export const NAV_ITEMS: Array<{ id: ViewId; label: string; icon: string }> = [
   { id: 0, label: 'Today', icon: 'home' },
   { id: 1, label: 'Jobs', icon: 'work' },
   { id: 2, label: 'Email', icon: 'mail' },
-  { id: 3, label: 'DMs', icon: 'forum' },
+  { id: 3, label: 'Portfolio', icon: 'portfolio' },
   { id: 4, label: 'WhatsApp', icon: 'chat' },
 ];
 

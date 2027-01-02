@@ -3,7 +3,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { MainLayout } from './components/MainLayout';
 import { OnboardingLayout } from './components/OnboardingLayout';
 import { OutreachProvider, useOutreach } from './context/OutreachContext';
-import { DmsPage } from './pages/DmsPage';
+import { PortfolioPage } from './pages/PortfolioPage';
 import { EmailPage } from './pages/EmailPage';
 import { JobsPage } from './pages/JobsPage';
 import { LegalPage } from './pages/LegalPage';
@@ -86,7 +86,8 @@ export default function App() {
               <Route index element={<TodayPage />} />
               <Route path="jobs" element={<JobsPage />} />
               <Route path="email" element={<EmailPage />} />
-              <Route path="dms" element={<DmsPage />} />
+              <Route path="portfolio" element={<PortfolioPage />} />
+              <Route path="dms" element={<Navigate to="/portfolio" replace />} />
               <Route path="whatsapp" element={<WhatsAppPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>

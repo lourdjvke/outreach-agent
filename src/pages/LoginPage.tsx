@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../components/Icon';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
 import { formatAuthError } from '../lib/firebase';
@@ -117,7 +118,7 @@ export function LoginPage() {
           aria-label="Back"
           onClick={() => buzz('detent')}
         >
-          <span className="ms">arrow_back</span>
+          <Icon name="arrow_back" size={18} />
         </Link>
       </div>
 
@@ -182,7 +183,7 @@ export function LoginPage() {
                   buzz('detent');
                 }}
               >
-                <span className="ms">{showPw ? 'visibility_off' : 'visibility'}</span>
+                <Icon name={showPw ? 'visibility_off' : 'visibility'} size={18} />
               </button>
             </div>
             <div className="line-track" aria-hidden="true">

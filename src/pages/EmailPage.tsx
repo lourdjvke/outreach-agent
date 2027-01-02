@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from '../components/Icon';
 import { Link } from 'react-router-dom';
 import { WavyProgress } from '../components/WavyProgress';
 import { useOutreach } from '../context/OutreachContext';
@@ -151,7 +152,7 @@ export function EmailPage() {
                   }
                 >
                   <span
-                    className={`oa-dot ms email-recent-dot ${em.replied ? 'is-replied' : ''}`}
+                    className={`oa-dot email-recent-dot ${em.replied ? 'is-replied' : ''}`}
                   >
                     mail
                   </span>
@@ -161,7 +162,7 @@ export function EmailPage() {
                       {em.recipientName || em.to} · {statusLabel}
                     </small>
                   </span>
-                  <span className="ms">chevron_right</span>
+                  <Icon name="chevron_right" size={18} />
                 </button>
               );
             })}

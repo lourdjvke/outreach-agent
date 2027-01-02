@@ -263,6 +263,76 @@ export interface SearchConfig {
   updatedAt?: number;
 }
 
+
+export type PromptTemplateMode = 'job_hunt' | 'gtme';
+export type PromptTemplateColor = 'violet' | 'coral' | 'green' | 'blue' | 'amber' | 'slate';
+export type PromptTemplateIcon = 'briefcase' | 'target' | 'radar' | 'mail' | 'code' | 'sparkles' | 'globe' | 'compass';
+
+export interface PromptTemplate {
+  id: string;
+  title: string;
+  mode: PromptTemplateMode;
+  color: PromptTemplateColor;
+  icon: PromptTemplateIcon;
+  description: string;
+  instructions: string;
+  targetRolesOrIcp: string;
+  needsGtmSkill: boolean;
+  guideUrl?: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface PortfolioData {
+  portfolioUrl: string;
+  xProfileUrl: string;
+  linkedinUrl: string;
+  githubUrl: string;
+  dribbbleUrl: string;
+  behanceUrl: string;
+  headline: string;
+  bio: string;
+  machAapEndpoint: string;
+  machAapProjectSlug: string;
+  machAapHasToken: boolean;
+  machAapConfigured: boolean;
+  updatedAt?: number;
+}
+
+export interface CvStatusData {
+  cvReady: boolean;
+  hasUploadedFile: boolean;
+  hasSummary: boolean;
+  fileName: string | null;
+  fileExt: string | null;
+  cvUrl: string;
+  githubPath: string;
+  sha: string;
+  size: number;
+  uploadedAt: number;
+  summary: string;
+  githubConfigured: boolean;
+  githubRepo: string | null;
+  statusLabel: string;
+}
+
+export interface HealthCheckData {
+  date: string;
+  checkedToday: boolean;
+  needsAttention: boolean;
+  readyScore: number;
+  maxScore: number;
+  missing: string[];
+  compulsoryReminder: string;
+  endpoint: string;
+  checks: {
+    cv: { ok: boolean; status: string; fileName: string | null; cvUrl: string | null; action: string | null };
+    portfolio: { ok: boolean; portfolioUrl: string | null; machAapConfigured: boolean; action: string | null };
+    xProfile: { ok: boolean; xProfileUrl: string | null; action: string | null };
+    connectors: { ok: boolean; gmailReady: boolean; localAutoSendReady: boolean; action: string | null };
+  };
+}
+
 export interface DashboardPayload {
   ok: boolean;
   userId: string;
@@ -271,6 +341,10 @@ export interface DashboardPayload {
   stats: AgentStats;
   settings?: Partial<StoredSettings>;
   dreamHire?: DreamHireData;
+  portfolio?: PortfolioData;
+  cvStatus?: CvStatusData;
+  promptTemplates?: PromptTemplate[];
+  healthCheck?: HealthCheckData;
   opportunities: LiveOpportunity[];
   emails: LiveEmailRecord[];
   whatsapp: LiveWhatsAppLead[];
@@ -293,8 +367,9 @@ export function resolveWorkerBase(customAgentUrl?: string): string {
   return DEFAULT_WORKER_URL;
 }
 
-export function getGuideUrl(uid: string, customAgentUrl?: string): string {
-  return `${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/guide`;
+export function getGuideUrl(uid: string, customAgentUrl?: string, templateId?: string): string {
+  const base = `${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/guide`;
+  return templateId ? `${base}?template=${encodeURIComponent(templateId)}` : base;
 }
 
 export function getLocalAppsQueueUrl(uid: string, customAgentUrl?: string): string {
@@ -669,4 +744,101 @@ export function createEmptyStats(): AgentStats {
     dailyAverage: 0,
     computedAt: now,
   };
+}
+
+
+export async function savePortfolioApi(
+  uid: string,
+  payload: Partial<PortfolioData> & { machAapToken?: string; clearMachAapToken?: boolean },
+  customAgentUrl?: string
+): Promise<{ ok: boolean; portfolio: PortfolioData }> {
+  const headers = await authHeaders();
+  const res = await fetch(`${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/portfolio`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data?.ok) throw new Error(data?.error || 'Could not save portfolio settings.');
+  return data;
+}
+
+export async function createPromptTemplateApi(
+  uid: string,
+  payload: Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt' | 'guideUrl'>,
+  customAgentUrl?: string
+): Promise<{ ok: boolean; paywall?: boolean; template?: PromptTemplate; error?: string }> {
+  const headers = await authHeaders();
+  const res = await fetch(`${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/templates`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 402 || data?.paywall) {
+    return { ok: false, paywall: true, error: data?.error || 'Free plan allows 1 prompt template.' };
+  }
+  if (!res.ok || !data?.ok) throw new Error(data?.error || 'Could not save prompt template.');
+  return data;
+}
+
+export async function updatePromptTemplateApi(
+  uid: string,
+  templateId: string,
+  payload: Partial<Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt' | 'guideUrl'>>,
+  customAgentUrl?: string
+): Promise<{ ok: boolean; template: PromptTemplate }> {
+  const headers = await authHeaders();
+  const res = await fetch(
+    `${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/templates/${encodeURIComponent(templateId)}`,
+    { method: 'PATCH', headers, body: JSON.stringify(payload) }
+  );
+  const data = await res.json();
+  if (!res.ok || !data?.ok) throw new Error(data?.error || 'Could not update prompt template.');
+  return data;
+}
+
+export async function deletePromptTemplateApi(
+  uid: string,
+  templateId: string,
+  customAgentUrl?: string
+): Promise<void> {
+  const headers = await authHeaders();
+  const res = await fetch(
+    `${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/templates/${encodeURIComponent(templateId)}`,
+    { method: 'DELETE', headers }
+  );
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Could not delete prompt template.');
+  }
+}
+
+export async function uploadCvToWorkerApi(
+  uid: string,
+  file: File,
+  extra?: { about?: string; portfolioUrl?: string },
+  customAgentUrl?: string
+): Promise<{ ok: boolean; cv: CvStatusData }> {
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read CV file.'));
+    reader.readAsDataURL(file);
+  });
+  const headers = await authHeaders();
+  const res = await fetch(`${resolveWorkerBase(customAgentUrl)}/${encodeURIComponent(uid)}/cv/upload`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      fileName: file.name,
+      mimeType: file.type || 'application/pdf',
+      contentBase64: base64,
+      about: extra?.about,
+      portfolioUrl: extra?.portfolioUrl,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data?.ok) throw new Error(data?.error || 'Could not upload CV to GitHub storage.');
+  return data;
 }

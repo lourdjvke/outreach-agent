@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Icon } from '../components/Icon';
+import { PromptTemplatesCarousel } from '../components/PromptTemplatesCarousel';
 import { useOutreach } from '../context/OutreachContext';
 import { MORPH_SHAPES, buzz, polyClip } from '../utils/geometry';
 
@@ -28,6 +30,7 @@ export function TodayPage() {
   const navigate = useNavigate();
   const {
     cv,
+    cvStatus,
     paused,
     agentStatus,
     agentStats,
@@ -121,6 +124,7 @@ export function TodayPage() {
 
   const bucket = agentStats[windowKey];
   const hideMd = cv?.hideMd ?? false;
+  const isCvActuallyReady = Boolean(cvStatus?.cvReady);
 
   // Generated straight from live logs & records:
   // 1. Email replies jump straight to action (with subject + preview + Open Gmail app)
@@ -170,16 +174,16 @@ export function TodayPage() {
               </svg>
               <i
                 id="seal"
-                className="tactile-bg-green"
+                className={isCvActuallyReady ? 'tactile-bg-green' : 'tactile-bg-coral'}
                 style={{
                   clipPath: polyClip(sealShape[0], sealShape[1]),
                   rotate: `${(sealStep + 1) * 40}deg`,
                 }}
               />
-              <span className="ms">check</span>
+              <Icon name={isCvActuallyReady ? 'check' : 'upload_file'} size={18} />
             </div>
 
-            <h2>Your CV is ready</h2>
+            <h2>{isCvActuallyReady ? 'Your CV is ready' : 'Upload your CV'}</h2>
 
             <span
               className={`morph-indicator tc ${cvOpen ? 'is-open tactile-bg-violet' : ''}`}
@@ -206,12 +210,12 @@ export function TodayPage() {
                     href={cv?.primaryUrl || '#'}
                     download={cv?.primaryName || 'My CV.pdf'}
                   >
-                    <span className="ms doc-type-icon">picture_as_pdf</span>
+                    <Icon name="picture_as_pdf" size={22} className="doc-type-icon" />
                     <span className="doc-meta">
                       <b className="name">{cv?.primaryBaseName || 'My CV'}</b>
                       <em className="ext">{cv?.primaryExt || 'PDF'}</em>
                     </span>
-                    <span className="ms doc-dl-icon">download</span>
+                    <Icon name="download" size={18} className="doc-dl-icon" />
                   </a>
 
                   {!hideMd && (
@@ -220,12 +224,12 @@ export function TodayPage() {
                       href={cv?.mdUrl || '#'}
                       download={cv?.mdName || 'My CV.md'}
                     >
-                      <span className="ms doc-type-icon">markdown</span>
+                      <Icon name="markdown" size={22} className="doc-type-icon" />
                       <span className="doc-meta">
                         <b className="name">{cv?.primaryBaseName || 'My CV'}</b>
                         <em className="ext">MD</em>
                       </span>
-                      <span className="ms doc-dl-icon">download</span>
+                      <Icon name="download" size={18} className="doc-dl-icon" />
                     </a>
                   )}
                 </div>
@@ -238,7 +242,7 @@ export function TodayPage() {
                     aria-label={onSecondDoc ? 'Previous file' : 'Next file'}
                     onClick={handleArrowClick}
                   >
-                    <span className="ms">arrow_forward</span>
+                    <Icon name="arrow_forward" size={18} />
                   </button>
                 )}
               </div>
@@ -260,9 +264,7 @@ export function TodayPage() {
               <b>{paused ? 'Paused:' : agentStatus.state === 'running' ? 'Running:' : 'Idle:'}</b>{' '}
               {statusText}
             </span>
-            <span className="ms" style={{ fontSize: 20 }}>
-              expand_content
-            </span>
+            <Icon name="expand_content" size={18} />
           </button>
         ) : (
           <div className="oa-col">
@@ -277,7 +279,7 @@ export function TodayPage() {
                     buzz('detent');
                   }}
                 >
-                  <span className="ms">collapse_content</span>
+                  <Icon name="collapse_content" size={18} />
                 </button>
               )}
               <div
@@ -342,6 +344,7 @@ export function TodayPage() {
             </div>
           </div>
         )}
+        <PromptTemplatesCarousel />
       </div>
 
       <div className="oa-col">
@@ -548,7 +551,7 @@ export function TodayPage() {
                   {emails.length + whatsappLeads.length} contactable · {socialCount} social posts
                 </small>
               </span>
-              <span className="ms">chevron_right</span>
+              <Icon name="chevron_right" size={18} />
             </button>
             <button
               type="button"
@@ -569,7 +572,7 @@ export function TodayPage() {
                     : 'No leads logged yet'}
                 </small>
               </span>
-              <span className="ms">chevron_right</span>
+              <Icon name="chevron_right" size={18} />
             </button>
           </div>
           <div className="oa-mini-stats">

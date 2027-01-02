@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from '../components/Icon';
 import { useOutreach } from '../context/OutreachContext';
 import { type JobFilter } from '../types/outreach';
 import { buzz } from '../utils/geometry';
@@ -47,7 +48,7 @@ function SocialLogo({ platform }: { platform: string }) {
       </svg>
     );
   }
-  return <span className="ms">public</span>;
+  return <Icon name="public" size={18} />;
 }
 
 function platformLabel(raw?: string): string {
@@ -207,7 +208,7 @@ export function JobsPage() {
                       <b>{post.title}</b>
                       {post.snippet && <p>{post.snippet}</p>}
                     </span>
-                    <span className="ms social-open-icon">open_in_new</span>
+                    <Icon name="open_in_new" size={18} className="social-open-icon" />
                   </a>
                 );
               })}
@@ -249,14 +250,12 @@ export function JobsPage() {
                         )
                       }
                     >
-                      <span className="oa-dot ms" style={{ background: bg }}>
-                        {icon}
-                      </span>
+                      <span className="oa-dot" style={{ background: bg }}><Icon name={icon} size={18} /></span>
                       <span className="oa-row-text">
                         <b>{item.title}</b>
                         <small>{item.meta}</small>
                       </span>
-                      <span className="ms">chevron_right</span>
+                      <Icon name="chevron_right" size={18} />
                     </button>
                   );
                 })}

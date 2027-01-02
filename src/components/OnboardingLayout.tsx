@@ -15,13 +15,28 @@ const STEP_PROGRESS: Record<string, number> = {
 export function OnboardingLayout() {
   const location = useLocation();
   useScrollMemory();
-
+  const isTimelineScreen = location.pathname === '/onboarding/goal';
   const target = STEP_PROGRESS[location.pathname] ?? 0.1;
-  const showLoginFooter = location.pathname !== '/onboarding/generating';
+  const showLoginFooter = !isTimelineScreen && location.pathname !== '/onboarding/generating';
 
   useEffect(() => {
     window.TactileGlass?.hydrateTactileColors?.(document);
   }, [location.pathname]);
+
+  if (isTimelineScreen) {
+    return (
+      <div className="ob-timeline-shell">
+        <Link
+          to="/login"
+          className="ob-timeline-login"
+          onClick={() => buzz('detent')}
+        >
+          Log in
+        </Link>
+        <Outlet />
+      </div>
+    );
+  }
 
   return (
     <div className="ob-page-shell">

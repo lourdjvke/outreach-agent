@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '../components/Icon';
 import { useNavigate } from 'react-router-dom';
 import { useOutreach } from '../context/OutreachContext';
 import { isMachApkRuntime, openBackgroundPopupSettings, openDeviceAccessibilitySettings, openDeviceListenerSettings, openFullScreenIntentSettings } from '../lib/machNotify';
@@ -564,7 +565,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
             }}
             aria-label="Back"
           >
-            <span className="ms" aria-hidden="true">arrow_back</span>
+            <Icon name="arrow_back" size={18} />
             <span>Back</span>
           </button>
         )}
@@ -700,7 +701,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                           <span>16 letters</span>
                         </div>
                         <div className={`perm-input-shell ${appPwRaw.length === 16 ? 'is-valid' : ''}`}>
-                          <span className="ms perm-key" aria-hidden="true">key</span>
+                          <Icon name="key" size={18} className="perm-key" />
                           <input
                             ref={pwInputRef}
                             id="permAppPassword"
@@ -716,7 +717,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                           />
                           {appPwRaw.length === 16 && (
                             <span className="perm-valid-check" aria-hidden="true">
-                              <span className="ms" style={{ fontSize: 16 }}>check</span>
+                              <Icon name="check" size={16} />
                             </span>
                           )}
                           <button
@@ -726,9 +727,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                             onClick={() => setShowPw((v) => !v)}
                             disabled={!gmailOn}
                           >
-                            <span className="ms" style={{ fontSize: 18 }}>
-                              {showPw ? 'visibility_off' : 'visibility'}
-                            </span>
+                            <Icon name={showPw ? 'visibility_off' : 'visibility'} size={18} />
                           </button>
                         </div>
                         <div className={`perm-progress ${appPwRaw.length === 16 ? 'is-valid' : ''}`}>
@@ -743,7 +742,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                             onClick={(e) => e.stopPropagation()}
                           >
                             <span>Get Google app password</span>
-                            <span className="ms" style={{ fontSize: 15 }}>north_east</span>
+                            <Icon name="north_east" size={15} />
                           </a>
                           <span className="perm-pw-count">{appPwRaw.length} / 16</span>
                         </div>
@@ -753,7 +752,7 @@ export function PermissionsPage({ mode = 'standalone' }: PermissionsPageProps) {
                       </>
                     ) : (
                       <div className="perm-connected-note">
-                        <span className="ms" aria-hidden="true">verified</span>
+                        <Icon name="verified" size={18} />
                         <span>
                           Connected as <b>{settings.gmail}</b>. Gmail sends automatically via SMTP.
                         </span>

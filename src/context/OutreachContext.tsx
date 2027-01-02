@@ -63,6 +63,15 @@ import {
   type LiveOpportunity,
   type LiveWhatsAppLead,
   type SearchConfig,
+  type PortfolioData,
+  type CvStatusData,
+  type PromptTemplate,
+  type HealthCheckData,
+  savePortfolioApi,
+  createPromptTemplateApi,
+  updatePromptTemplateApi,
+  deletePromptTemplateApi,
+  uploadCvToWorkerApi,
 } from '../lib/workerApi';
 import {
   checkBatteryUnrestricted,
@@ -132,6 +141,15 @@ interface OutreachContextValue {
   pendingUpload: PendingUpload;
   setPendingUpload: (p: PendingUpload) => void;
   cv: CvPayload | null;
+  cvStatus: CvStatusData | null;
+  portfolio: PortfolioData | null;
+  promptTemplates: PromptTemplate[];
+  healthCheck: HealthCheckData | null;
+  savePortfolio: (payload: Partial<PortfolioData> & { machAapToken?: string; clearMachAapToken?: boolean }) => Promise<PortfolioData>;
+  createPromptTemplate: (payload: Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt' | 'guideUrl'>) => Promise<{ ok: boolean; paywall?: boolean; template?: PromptTemplate; error?: string }>;
+  updatePromptTemplate: (id: string, payload: Partial<Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt' | 'guideUrl'>>) => Promise<PromptTemplate>;
+  deletePromptTemplate: (id: string) => Promise<void>;
+  uploadCvFile: (file: File) => Promise<CvStatusData>;
   // Auth methods
   signInGoogle: () => Promise<User>;
   signInEmail: (email: string, password: string) => Promise<User>;
@@ -487,6 +505,10 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     updatedAt: 0,
   });
   const [agentStats, setAgentStats] = useState<AgentStats>(() => createEmptyStats());
+  const [portfolio, setPortfolio] = useState<PortfolioData | null>(null);
+  const [cvStatus, setCvStatus] = useState<CvStatusData | null>(null);
+  const [promptTemplates, setPromptTemplates] = useState<PromptTemplate[]>([]);
+  const [healthCheck, setHealthCheck] = useState<HealthCheckData | null>(null);
   const [dreamHireData, setDreamHireData] = useState<DreamHireData>({
     text: initialDraft.dreamHire || '',
     tags: [],
@@ -770,6 +792,10 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
             }));
           }
           if (data.dreamHire) setDreamHireData(data.dreamHire);
+          if (data.portfolio) setPortfolio(data.portfolio);
+          if (data.cvStatus) setCvStatus(data.cvStatus);
+          if (Array.isArray(data.promptTemplates)) setPromptTemplates(data.promptTemplates);
+          if (data.healthCheck) setHealthCheck(data.healthCheck);
           setOpportunities(Array.isArray(data.opportunities) ? data.opportunities : []);
           setEmails(Array.isArray(data.emails) ? data.emails : []);
           setWhatsappLeads(Array.isArray(data.whatsapp) ? data.whatsapp : []);
@@ -1364,6 +1390,79 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
     return result;
   }, [user, refreshDashboardForUid]);
 
+  const savePortfolio = useCallback(
+    async (payload: Partial<PortfolioData> & { machAapToken?: string; clearMachAapToken?: boolean }) => {
+      if (!user) throw new Error('Sign in to save portfolio settings.');
+      const res = await savePortfolioApi(user.uid, payload, settingsRef.current.agentUrl);
+      setPortfolio(res.portfolio);
+      return res.portfolio;
+    },
+    [user]
+  );
+
+  const createPromptTemplate = useCallback(
+    async (payload: Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt' | 'guideUrl'>) => {
+      if (!user) return { ok: false, error: 'Sign in first.' };
+      const res = await createPromptTemplateApi(user.uid, payload, settingsRef.current.agentUrl);
+      if (res.paywall) {
+        openPaywall('Pro unlocks up to 20 Job Hunt and GTME prompt templates.', 'Prompt Templates');
+        return res;
+      }
+      if (res.template) {
+        setPromptTemplates((prev) => [res.template!, ...prev.filter((t) => t.id !== res.template!.id)]);
+      }
+      return res;
+    },
+    [user, openPaywall]
+  );
+
+  const updatePromptTemplate = useCallback(
+    async (id: string, payload: Partial<Omit<PromptTemplate, 'id' | 'createdAt' | 'updatedAt' | 'guideUrl'>>) => {
+      if (!user) throw new Error('Sign in first.');
+      const res = await updatePromptTemplateApi(user.uid, id, payload, settingsRef.current.agentUrl);
+      setPromptTemplates((prev) => prev.map((t) => (t.id === id ? res.template : t)));
+      return res.template;
+    },
+    [user]
+  );
+
+  const deletePromptTemplate = useCallback(
+    async (id: string) => {
+      if (!user) return;
+      await deletePromptTemplateApi(user.uid, id, settingsRef.current.agentUrl);
+      setPromptTemplates((prev) => prev.filter((t) => t.id !== id));
+    },
+    [user]
+  );
+
+  const uploadCvFile = useCallback(
+    async (file: File) => {
+      if (!user) throw new Error('Sign in to upload your CV.');
+      const res = await uploadCvToWorkerApi(
+        user.uid,
+        file,
+        { about, portfolioUrl: portfolio?.portfolioUrl },
+        settingsRef.current.agentUrl
+      );
+      setCvStatus(res.cv);
+      setCv((prev) => ({
+        goal: prev?.goal || goal,
+        niche: prev?.niche || allPicks().join(' and '),
+        about: prev?.about || about,
+        uploaded: true,
+        primaryUrl: res.cv.cvUrl || URL.createObjectURL(file),
+        primaryName: res.cv.fileName || file.name,
+        primaryExt: res.cv.fileExt || (file.name.split('.').pop() || 'PDF').toUpperCase(),
+        primaryBaseName: (res.cv.fileName || file.name).replace(/\.[^.]+$/, '') || 'My CV',
+        mdUrl: prev?.mdUrl || '',
+        mdName: prev?.mdName || 'My CV.md',
+        hideMd: (res.cv.fileExt || '').toUpperCase() === 'MD',
+      }));
+      return res.cv;
+    },
+    [user, about, portfolio?.portfolioUrl, goal, allPicks]
+  );
+
   const enablePushNotifications = useCallback(async () => {
     const perm = await requestPushPermissions(user?.uid);
     setPushPermission(perm);
@@ -1398,6 +1497,15 @@ export function OutreachProvider({ children }: { children: ReactNode }) {
         pendingUpload,
         setPendingUpload,
         cv,
+        cvStatus,
+        portfolio,
+        promptTemplates,
+        healthCheck,
+        savePortfolio,
+        createPromptTemplate,
+        updatePromptTemplate,
+        deletePromptTemplate,
+        uploadCvFile,
         signInGoogle,
         signInEmail,
         signUpEmail,
